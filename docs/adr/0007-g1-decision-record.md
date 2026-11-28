@@ -24,6 +24,7 @@ No trigger fired. Every need the skeleton had was met by GitHub, with the caveat
 ## Verified since the first draft
 
 - A job resumed on a fresh runner after a cancel, with its worktree gone, finished from the saved build report in one $0.29 run (issue #12, PR #13). The crash is fixed in Core and shipped to the sandbox.
+- Permission refusals in headless runs had two causes: the factory script was called by absolute path, which a relative allowlist entry never matched, and Claude Code's built-in guard against `cd <dir> && git ...`, which no allowlist can lift. Fixed with an absolute-path allowlist entry, `mfactory checks -C DIR`, and role prompts that use `git -C`. Refusals fell from several per run to 2 of 32 calls.
 
 ## What would change this decision
 
@@ -45,8 +46,7 @@ The skeleton's own acceptance is not complete. Still unshown:
 - Re-labelling creates no duplicate PR.
 - Cancel mid-run, for a **merge**. A cancel after the builder pushed (issue #12) left a draft PR but saved state and telemetry, and the resume adopted the PR without a duplicate. A cancel during the merge step, where GitHub can merge and the job not record it (ADR 0004), was not tried.
 - Two issues merging at once, and two developers rather than one.
-- Subagents are refused some commands the allowlist should cover: the builder `mfactory checks` (three runs), a reviewer `git diff` (issue #12). Review quality depends on this.
-- The builder was refused `mfactory checks` in three runs although the allowlist covers `mfactory`; likely a compound command form. Find the cause.
+- Re-run a full job (issue 15 or later) after PR 17 and confirm zero permission refusals; the last measured run had 2 of 32 shell calls refused, both reviewers chaining `cd` with git.
 - A recorded real-tool end-to-end test in the repo (the CI run produced a transcript, not a test).
 - Headless behaviour on any adapter other than Claude Code.
 
