@@ -218,3 +218,20 @@ def test_the_skill_files_a_new_feature_through_the_factory(world):
     text = sync.skill_text()
     assert ".factory/bin/mfactory file" in text
     assert "gh issue create" not in text
+
+
+def test_factory_operator_names_the_operator_without_asking_gh(world, monkeypatch):
+    """A workflow token cannot read /user, so CI names the operator itself. Local runs still ask gh."""
+    assert trackers.make(config.load(world.repo)).operator() == "operator"   # the stub's signed-in user
+    asked = len(world.gh["calls"])
+    assert asked > 0                                                          # the stub does log gh calls
+
+    monkeypatch.setenv("FACTORY_OPERATOR", "github-actions[bot]")
+    named = trackers.make(config.load(world.repo))
+    assert named.operator() == "github-actions[bot]"
+    assert named.can_write("github-actions[bot]") is True
+    assert len(world.gh["calls"]) == asked                                    # gh was not asked who it is
+
+    monkeypatch.setenv("FACTORY_OPERATOR", "not a login!")
+    with pytest.raises(Refused):
+        trackers.make(config.load(world.repo)).operator()
