@@ -259,6 +259,7 @@ def test_feed_routes_over_http(world, base):
     status, body, _ = get(f"{base}/projects/{name}/jira/boards")
     found = json.loads(body)
     assert status == 200 and found["configured"] == 7 and found["site"] == jira.url
+    assert found["me"] == "Olivia Operator" and found["assignees"] == []
     assert [board["id"] for board in found["boards"]] == [7, 8]
     assert found["boards"][0]["url"] == f"{jira.url}/secure/RapidBoard.jspa?rapidView=7"
     status, body, _ = get(f"{base}/projects/{name}/jira/boards/7")
@@ -271,6 +272,25 @@ def test_feed_routes_over_http(world, base):
     assert status == 200 and issue["number"] == number and issue["url"] is None
     for path in (f"/projects/{name}/jira/boards/abc", "/projects/nope/jira/boards", "/projects/nope/github/issues"):
         assert get(base + path)[0] == 404, path
+
+
+def test_assignees_resolve_me_and_keep_other_names(world, base):
+    two_boards(world)
+    world.use_both(settings='assignees = ["me", "Kofi Mensah", "olivia operator"]')
+    status, body, _ = get(f"{base}/projects/{world.repo.name}/jira/boards")
+    found = json.loads(body)
+    assert status == 200 and found["me"] == "Olivia Operator"
+    assert found["assignees"] == ["Olivia Operator", "Kofi Mensah"]
+
+
+def test_assignees_on_a_note_leave_me_unresolved(world, base, monkeypatch):
+    two_boards(world)
+    world.use_both(settings='assignees = ["me", "Kofi Mensah"]')
+    monkeypatch.delenv("JIRA_EMAIL")
+    status, body, _ = get(f"{base}/projects/{world.repo.name}/jira/boards")
+    found = json.loads(body)
+    assert status == 200 and "JIRA_EMAIL" in found["note"]
+    assert found["me"] is None and found["assignees"] == ["Kofi Mensah"]
 
 
 def test_a_second_request_within_the_ttl_asks_jira_nothing(world, base):

@@ -185,6 +185,7 @@ all = ["all"]
 # board = 1234
 # email = "you@example.com"     # optional. Empty: JIRA_EMAIL
 # token_file = ".secrets/jira"  # optional. One line, the token only. Do not commit that file
+# assignees = ["me", "Kofi Mensah"]  # dashboard tab. "me" is you. Other names match the card. Empty: Assigned to me.
 #
 # [tracker.jira.columns]
 # queue = "Ready for factory"
