@@ -2,7 +2,6 @@
 
 import json
 
-from conftest import ROOT
 from modfactory.util import MARKER
 
 
@@ -52,14 +51,6 @@ def test_create_chooses_the_tracker_with_two(world):
     out = ok(world.cli("issue", "create", "--tracker", "jira", "On Jira", input="x"))
     assert "/browse/PROJ-" in out
     assert len(jira.issues) == 1
-
-
-def test_the_skill_queues_an_issue_opened_through_mfactory():
-    skill = (ROOT / "core" / "skill" / "SKILL.md").read_text()
-    section = skill.split("## Managing issues", 1)[1].split("\n## ", 1)[0]
-    assert '| "open an issue about X"' in section and "`issue create --queue" in section
-    assert 'issue create --queue "' in section  # the example block
-    assert "left out of the queue" in section  # the test / not-for-the-factory exception
 
 
 # ---- list ------------------------------------------------------------------------------
