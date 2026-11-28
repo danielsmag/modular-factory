@@ -293,6 +293,7 @@ default = { model = "gpt-5.6-sol" }</code></pre>
   <ul>
     <li>The key is the step's name, or <code>reviewer-&lt;name&gt;</code>.</li>
     <li><code>default</code> applies to every agent of that tool that names no value of its own. A step's entry sits on top of it, key by key.</li>
+    <li>A step in a pipe file can set its own in <code>models</code>, a table by tool, such as <code>build: { models: { claude: { model: opus, effort: medium } } }</code>. For one agent, <code>model</code> and <code>effort</code> each come from the first of these that sets them: the step's <code>models.&lt;tool&gt;</code>, <code>[models.&lt;tool&gt;].&lt;pipe&gt;-&lt;step&gt;</code>, <code>[models.&lt;tool&gt;].&lt;step&gt;</code>, <code>[models.&lt;tool&gt;].default</code>. A risk variant applies on top, in the same order. Reviewers, <code>planner-scan</code> and <code>default</code> stay in <code>factory.toml</code>.</li>
     <li><code>low</code>, <code>medium</code>, and <code>high</code> inside an entry apply to jobs of that risk. The factory writes one extra agent file per variant.</li>
     <li><code>model = "inherit"</code> uses the model of the session that runs <code>/mfactory run</code>.</li>
   </ul>

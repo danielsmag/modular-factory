@@ -242,9 +242,9 @@ pipe = "default"   # the pipe a job runs when it is started without --pipe
 
 **Agents.** A step of another pipe shares the default pipe's agent when
 the two steps differ only in their edges. A step with its own instructions,
-role, skills, rules or tools gets its own agent, `mfactory-<pipe>-<step>`.
+role, skills, rules, tools or models gets its own agent, `mfactory-<pipe>-<step>`.
 Its model table key is `<pipe>-<step>`, which starts from the entry of the
-plain step name.
+plain step name. The step's own `models` wins over both.
 
 **From `[steps.*]` in `factory.toml`.** Older projects changed the pipe in
 `factory.toml`. Those `[steps.*]` tables, and `[run].start` and
@@ -491,6 +491,7 @@ Keys of an `agent` step:
 | `rules` | Instruction files this agent reads: `AGENTS.md`, `CLAUDE.md`, a rule path, `user:CLAUDE.md`, or `all`. |
 | `tools` | Claude Code tools this agent may use. Replaces `[tools.claude] agent_tools`. See [Tools](#tools). |
 | `port` | `true` gives the agent a port number for a dev server. |
+| `models` | Model and effort by tool, like one `[models.<tool>]` entry: `model`, `effort`, and `low`, `medium`, `high`. Wins over `factory.toml`. See [Models and effort](#models-and-effort). |
 | `role` | Use a built-in step's prompt under another name: `intake`, `spec`, `build`, `debug` or `approve`. |
 
 Give the step a model if the default does not suit it:
@@ -850,6 +851,26 @@ default = { model = "gpt-5.6-sol" }
 - The key is the step's name, or `reviewer-<name>` for a reviewer.
 - `default` applies to every agent of that tool that names no value of its
   own. A step's entry sits on top of it, key by key.
+- A step in a pipe file can set its own, in `models`, a table by tool:
+
+  ```yaml
+  pipes:
+    basic:
+      extends: default
+      steps:
+        build:
+          models:
+            claude: { model: opus, effort: medium, low: { model: haiku } }
+            cursor: { model: inherit }
+  ```
+
+  For one agent, `model` and `effort` each come from the first of these that
+  sets them: the step's `models.<tool>`, `[models.<tool>].<pipe>-<step>`,
+  `[models.<tool>].<step>`, `[models.<tool>].default`. A risk variant applies
+  on top, in the same order. `default`'s own variants are not used. A
+  step in another pipe whose `models` differ from the default pipe's step gets
+  its own agent, `mfactory-<pipe>-<step>`. `extends` merges `models` per tool
+  and field. Reviewers, `planner-scan` and `default` stay in `factory.toml`.
 - `low`, `medium` and `high` inside an entry apply to jobs of that risk, which
   intake decides. The factory writes one extra agent file per variant, such as
   `mfactory-reviewer-code-low`, and starts the right one.
@@ -875,7 +896,13 @@ mfactory-intake             fable / high     gpt-5.6-sol / medium    gpt-5.6-sol
 mfactory-spec               opus / high      gpt-5.6-sol / medium    gpt-5.6-sol / medium
 mfactory-build              opus / high      claude-opus-5-5 / high  gpt-5.6-sol / high
 ...
+
+set in project files (anything else is the built-in default):
+mfactory-basic-build  claude  effort  factory/pipes/basic.yaml steps.build.models.claude
 ```
+
+The second block appears only when a project file sets a value. It names the
+file and key each one came from.
 
 Effort levels the factory accepts: `low`, `medium`, `high`, `xhigh`, `max` for
 Claude Code; those and `none`, `minimal` for Cursor and Codex. The factory

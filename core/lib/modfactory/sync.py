@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, LiteralString
 
 from . import graph, pipelines, plan_usage
-from .config import BUILTIN_REVIEWERS, Config
+from .config import BUILTIN_REVIEWERS, FILE, Config, config_rel
 from .service import tracker as trackers
 from .util import CORE, GENERATED, ConfigError, is_generated
 
@@ -858,7 +858,8 @@ def plan(cfg: Config) -> tuple[dict[str, str], list[str]]:
             if not model.get("model"):
                 raise ConfigError(f"[models.{tool}].{agent.key} has no model, and [models.{tool}].default has none")
             if tool == "cursor" and model.get("effort") and model["model"] == "inherit":
-                notes.append(f"[models.cursor].{agent.key}: Cursor sets effort only on a named model, "
+                source = cfg.model_sources(tool, agent.key, agent.risk).get("effort")
+                notes.append(f"{source or f'[models.cursor].{agent.key}'}: Cursor sets effort only on a named model, "
                              f'so effort = "{model["effort"]}" is ignored while model = "inherit"')
             rendered = body(cfg, tool, agent, index)
             renderer = RENDERERS[adapter["agents"]["format"]]
@@ -941,17 +942,28 @@ def sync(cfg, check=False):
     return actions, notes
 
 
+def _columns(rows):
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    return "\n".join("  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip() for r in rows) + "\n"
+
+
 def describe_models(cfg):
-    """The model and effort each agent runs on, per enabled tool."""
+    """The model and effort each agent runs on, per enabled tool, then which project file set each value."""
+    listed = agents(cfg)
     rows = [("agent",) + tuple(cfg.tools)]
-    for agent in agents(cfg):
+    for agent in listed:
         cells = []
         for tool in cfg.tools:
             m = cfg.model_for(tool, agent.key, agent.risk)
             cells.append(m.get("model", "?") + (f" / {m['effort']}" if m.get("effort") else ""))
         rows.append((agent.name,) + tuple(cells))
-    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
-    return "\n".join("  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip() for r in rows) + "\n"
+    text = _columns(rows)
+    set_here = [(agent.name, tool, field, f"{config_rel(cfg.repo) if s.file == FILE else s.file} {s.key}")
+                for agent in listed for tool in cfg.tools
+                for field, s in cfg.model_sources(tool, agent.key, agent.risk).items() if s.file != "built-in"]
+    if set_here:
+        text += "\nset in project files (anything else is the built-in default):\n" + _columns(set_here)
+    return text
 
 
 def describe_skills(cfg: Config) -> str:
