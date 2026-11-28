@@ -17,15 +17,17 @@ mfactory stop
 mfactory dashboard
 mfactory dashboard --port 4747 --no-open</code></pre>
   <p><code>start dashboard</code> serves the page in the background and returns. <code>stop</code> ends that process. <code>dashboard</code> serves the same page in the foreground until Ctrl C. The default port is <code>4747</code>.</p>
-  <p>The page comes with the global install (<code>install.sh --global</code>), so a machine has one dashboard and no copy sits in <code>.factory/</code>. <code>.factory/bin/mfactory dashboard</code>, <code>start</code> and <code>stop</code> hand off to the global <code>mfactory</code>.</p>
-  <p>The page has five views:</p>
+  <p>The page comes with the global install (<code>uv tool install modular-factory</code>), so a machine has one dashboard and no copy sits in <code>.factory/</code>. <code>.factory/bin/mfactory dashboard</code>, <code>start</code> and <code>stop</code> hand off to the global <code>mfactory</code>.</p>
+  <p>It opens on Overview. A sidebar lists the views. The chevron in the header closes that sidebar to icons, and opens it again. The choice stays in this browser.</p>
   <ul>
-    <li><strong>Board.</strong> Three blocks that each fold. <strong>Jira</strong>: the Jira boards you choose, one or several, with their columns and cards; a picker lists every board the account can see. <strong>GitHub issues</strong>: each repository's open issues, newest first, with All, Assigned to me and Not in the factory. <strong>Factory</strong>: jobs by step, with a Now panel of the agents still on the current step.</li>
-    <li><strong>Pipeline.</strong> A column of steps. Forward edges on the right, back edges on the left, and how many jobs sit in each step.</li>
-    <li><strong>Jobs.</strong> What each job wrote: spec, build, checks, reviews.</li>
-    <li><strong>Overview.</strong> Running slots, a running total of merged jobs with a steady-pace line, cost or time by step, and the job table. With a few merges a week, a per-day chart is mostly zeros.</li>
-    <li><strong>Config.</strong> The merged configuration, and which file set each value.</li>
+    <li><strong>Overview.</strong> Running, waiting, failed, and open pull requests. Jobs that are not finished, the person a job is waiting on and the <code>/mfactory</code> command that answers it, the default pipe with a count on each step, the trackers, and runtime: cost or time, tools, and the factory version.</li>
+    <li><strong>Jobs.</strong> Every job, and what one job wrote: spec, build, checks, reviews, logs, and the agent's activity.</li>
+    <li><strong>Pipelines.</strong> Each pipe as a graph. Forward edges and back edges, and how many jobs sit on a step.</li>
+    <li><strong>Trackers.</strong> The board. <strong>Jira</strong>: the boards you choose, with their columns and cards. <strong>GitHub issues</strong>: open issues, with All, Assigned to me, and Not in the factory. <strong>Factory</strong>: jobs by step, with a Now panel of the agents still on the current step.</li>
+    <li><strong>Planner.</strong> Findings across the workspace. The badge counts those at or above <code>[planner] alert_at</code>.</li>
+    <li><strong>Settings.</strong> The pipes, and <code>factory.toml</code> merged over the defaults, with the file that set each value.</li>
   </ul>
+  <p>The header says Online while the page can reach the server. A failed refresh says Stale and keeps the last data. Offline means nothing has loaded.</p>
   <p>It changes nothing. Approvals and feedback go through <code>/mfactory</code> or an issue comment. It answers only on <code>127.0.0.1</code>, refuses another <code>Host</code>, and serves only <code>.md</code> and <code>.log</code> files from the jobs folder. See <a href="guards.html#the-dashboard">why</a>.</p>
   <p>Inside a checkout in the workspace, the page opens with that project selected. Outside a repository it opens on every project. A checkout that is not listed still has its own page.</p>
   <p>Each project's own factory writes its job files. When those files come from an older factory, the page says to run <code>mfactory upgrade</code> in that project and still shows its jobs. When they come from a newer factory than the global one, the page says to run <code>mfactory upgrade --self</code> and hides that project's jobs until then.</p>
@@ -36,7 +38,7 @@ mfactory dashboard --port 4747 --no-open</code></pre>
   <pre data-lang="text"><code>/mfactory plan summary
 /mfactory plan</code></pre>
   <p><code>plan summary</code> scans when tickets changed, then reports with Needs attention first. In <code>/mfactory plan</code> you can ask about a finding. The orchestrator runs <code>plan approve</code>, <code>plan dismiss</code>, or <code>plan release</code> only when you say so, and shows what it will do first. Between queue passes, <code>/mfactory run</code> runs a due scan without holding up a job. The same verbs work in a terminal: <code>mfactory plan summary</code>, <code>plan show</code>, <code>plan approve F-3</code>.</p>
-  <p>The dashboard badge counts open findings at or above <code>[planner] alert_at</code>. The Planner view (<code>#/planner</code>) lists each finding and the action it proposes. Browser notifications are opt-in. Settings are in <a href="configuration.html#planner">Configuration</a>.</p>
+  <p>The dashboard badge counts open findings at or above <code>[planner] alert_at</code>. The Planner view (<code>#/planner</code>) lists each finding and the action it proposes. Browser notifications are opt-in. Settings are in <a href="configuration-trackers.html#planner">Configuration</a>.</p>
 
   <h2 id="add-a-project">Add a project</h2>
   <p><code>mfactory install</code> adds the checkout it installs into. The list lives in <code>~/.mfactory/workspace.toml</code>. To add a project that was installed earlier, run this inside it:</p>

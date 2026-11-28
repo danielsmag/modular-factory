@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trackers, planner and telemetry · factory</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body data-page="configuration-trackers">
+<article class="doc" id="doc">
+  <h1>Trackers, planner and telemetry</h1>
+  <p class="lede">Where jobs come from, what the planner may suggest, and the records kept on this machine.</p>
+  <p>Also in <code>factory/</code>: <a href="configuration.html">Configuration</a>, <a href="configuration-pipeline.html">Pipeline settings</a>, <a href="configuration-agents.html">Reviewers, models and skills</a>.</p>
+
+  <h2 id="tracker-a-jira-board">Tracker: a Jira board</h2>
+  <p>By default the tracker is GitHub issues: jobs come from open issues with the queue label, and people reply in issue and pull request comments. With <code>kind = "jira"</code>, a Jira kanban board is the tracker. New jobs are the cards in its queue column, each step's card sits in a column of the board, and people reply in Jira comments or by moving the card. Code, branches and pull requests stay on GitHub. A project can also take jobs from both: see <a href="#tracker-both">GitHub issues and a Jira board together</a>.</p>
+  <pre data-lang="toml"><code>[tracker]
+kind = "jira"
+
+[tracker.jira]
+site = "https://acme.atlassian.net"
+board = 1234
+jql = "assignee = currentUser()"
+
+[tracker.jira.columns]
+queue = "Ready for factory"
+intake = "Intake"
+ask-author = "Needs info"
+spec = "Spec"
+build = "Build"
+gate = "Build"
+review = "Review"
+approve = "Review"
+ready-to-merge = "Ready to merge"
+escalated = "Escalated"
+done = "Done"
+rejected = "Rejected"
+failed = "Failed"</code></pre>
+  <p>The account email may be set in <code>factory.toml</code>. The API token never is. It comes from a file, the process environment, or <code>.env</code> at the root of the repository.</p>
+  <pre data-lang="toml"><code>[tracker.jira]
+email = "you@example.com"       # optional. Empty: read email_env
+token_file = ".secrets/jira"    # optional. One line, the token only</code></pre>
+  <pre data-lang="bash"><code>export JIRA_API_TOKEN="..."
+# export JIRA_EMAIL="you@example.com"   # used when email above is empty</code></pre>
+  <p>When <code>token_file</code> is empty, the token is the variable named by <code>token_env</code> (default <code>JIRA_API_TOKEN</code>) in the process environment. If that variable is unset, the same key is read from <code>.env</code>. <code>.env</code> is read for that one key. It is not loaded into the environment. <code>export JIRA_API_TOKEN="..."</code> and matching quotes are accepted. <code>$</code> inside the value is not expanded.</p>
+  <p><code>token_file</code> is a path relative to the repository, an absolute path, or a path starting with <code>~</code>. The file holds the token on one line. A missing, empty, or multi-line file is an error. When <code>token_file</code> is set, the environment and <code>.env</code> are not read for the token.</p>
+  <p>A <code>factory.toml</code> committed for a team leaves <code>email</code> and <code>token_file</code> empty, so each operator uses <code>JIRA_EMAIL</code> and <code>JIRA_API_TOKEN</code>, or a private <code>.env</code>. Do not commit <code>.env</code> or the token file.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">[tracker] kind</td><td><code>github</code></td><td><code>github</code>, <code>jira</code>, or both as a list: <code>["github", "jira"]</code>.</td></tr>
+        <tr><td class="mono">[tracker.jira] site</td><td></td><td>The Jira Cloud site. <code>https://</code> only.</td></tr>
+        <tr><td class="mono">[tracker.jira] board</td><td></td><td>The kanban board's id: the number in its address. Its saved filter scopes the queue.</td></tr>
+        <tr><td class="mono">[tracker.jira] jql</td><td><code>""</code></td><td>Narrows the queue further, ANDed with the board's filter. A filter only: no <code>ORDER BY</code>. <code>assignee = currentUser()</code> keeps the queue to cards assigned to the operator.</td></tr>
+        <tr><td class="mono">[tracker.jira] email</td><td><code>""</code></td><td>The account email. Empty: read <code>email_env</code>.</td></tr>
+        <tr><td class="mono">[tracker.jira] email_env, token_env</td><td><code>JIRA_EMAIL</code>, <code>JIRA_API_TOKEN</code></td><td>Names of the environment variables. <code>email_env</code> is read when <code>email</code> is empty. <code>token_env</code> is read when <code>token_file</code> is empty, and then in <code>.env</code>. Sent only to <code>site</code>.</td></tr>
+        <tr><td class="mono">[tracker.jira] token_file</td><td><code>""</code></td><td>Path to a file that holds the token on one line. When set, this file is the token, and the environment and <code>.env</code> are not read.</td></tr>
+        <tr><td class="mono">[tracker.jira] issue_type</td><td><code>Task</code></td><td>The type of an issue the factory files itself.</td></tr>
+        <tr><td class="mono">[tracker.jira] maintainers</td><td><code>[]</code></td><td>Jira account ids that may answer a <code>maintainer</code> step. Empty: anyone who can be assigned the issue.</td></tr>
+        <tr><td class="mono">[tracker.jira] via</td><td><code>auto</code></td><td><code>rest</code>, <code>acli</code>, or <code>auto</code>. See <a href="#reaching-jira-rest-or-acli">Reaching Jira</a>.</td></tr>
+        <tr><td class="mono">[tracker.jira] project</td><td><code>""</code></td><td>The project's key. Required with acli; with REST the board says it.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3 id="tracker-columns">Columns</h3>
+  <p><code>[tracker.jira.columns]</code> maps a step, an end state (<code>done</code>, <code>rejected</code>, <code>failed</code>) or <code>queue</code> to a Jira status. The factory moves the card when the job enters the step.</p>
+  <ul>
+    <li><code>queue</code> is required. It is the status new jobs are picked from, and it may be a list.</li>
+    <li><code>watch</code> is optional: a status, or a list of them, whose cards the dashboard shows in a <strong>Watching</strong> lane before the queue, with the same link and drawer. They are never built: <code>queue</code>, <code>create</code> and <code>/mfactory run</code> skip them, and <code>/mfactory run &lt;KEY&gt;</code> on one says to move it to the queue first. The board's filter and <code>jql</code> scope them like the queue. A watched status cannot also be <code>queue</code>, a step's or an end state's status. <code>tracker show</code> and <code>doctor</code> check that each one is on the board. For example, <code>watch = ["Pending Design", "Pending US Approval"]</code>.</li>
+    <li>A key is a step's name in the pipe, so a step you add, rename, or switch off needs no other change. A key that is not a step fails <code>mfactory sync</code>, with the steps listed.</li>
+    <li>Steps may share a status, for a smaller board.</li>
+    <li>A step with no status leaves the card where it is.</li>
+    <li>The status is looked up each time it is used and is not stored on the job. Change one line and the next command uses it.</li>
+  </ul>
+  <p>A card Jira will not move, because the workflow has no such transition, is reported as a <code>note:</code> line and does not stop the job.</p>
+  <h3 id="tracker-a-board-that-works-well">A board that works well</h3>
+  <p>Give each place where a person acts a column of its own, and let the factory's steps share a few:</p>
+  <pre><code>Backlog | Ready for factory | Intake | Needs info* | Spec | Build | Review | Ready to merge* | Escalated* | Done | Rejected</code></pre>
+  <p><code>*</code> marks the columns where you act. The factory moves cards through the others.</p>
+  <ol>
+    <li>Keep <code>Backlog</code> apart from the queue column. Moving a card to <code>Ready for factory</code> is the decision to build it. With REST the top card is built first, so rank the column.</li>
+    <li>Give every step that waits for a person its own column, distinct from the columns its outcomes lead to. Otherwise moving the card cannot say which outcome is meant, and the step is answered by comment only.</li>
+    <li>Let the factory's steps share: <code>build</code>, <code>gate</code> and <code>debug</code> in <code>Build</code>; <code>review</code> and <code>approve</code> in <code>Review</code>.</li>
+    <li>Put only the end columns (<code>Done</code>, <code>Rejected</code>, and <code>Failed</code> when verify is on) in Jira's Done category. A card in a Done-category status counts as a closed issue, and no job starts from one.</li>
+    <li>Let every status move to every other in the workflow.</li>
+  </ol>
+  <p><code>mfactory tracker suggest</code> prints this board for your pipeline, steps you added and switched on included, with the <code>[tracker.jira.columns]</code> to paste. Run it again after changing the steps. Jira's API cannot set a board's columns, so create them in the board's settings, then check with <code>mfactory tracker show</code>.</p>
+  <h3 id="tracker-moving-the-card">Answering by moving the card</h3>
+  <p>A person answers a human step with a Jira comment, as on GitHub. They can also move the card: moving it to the status of one of the step's edge targets is that outcome.</p>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Step</th><th>Move the card to</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">spec-approval</td><td>the status of <code>build</code></td><td><code>APPROVE</code></td></tr>
+        <tr><td class="mono">spec-approval</td><td>the status of <code>spec</code>, after a comment saying what to change</td><td><code>CHANGES</code></td></tr>
+        <tr><td>any human step</td><td>the status of <code>rejected</code></td><td><code>REJECT</code></td></tr>
+        <tr><td class="mono">escalated</td><td>the status of <code>build</code></td><td><code>FEEDBACK</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>These come from the graph, not from a list: an edge through a step that is switched off counts as the step the job lands in. Words for the move are the mover's newest comment. <code>REJECT</code> needs none, and neither does <code>FEEDBACK</code> at <code>[run].escalate_to</code>.</p>
+  <p>Any other move by a person is moved back, with one comment that says why and names the statuses that are answers: a status two outcomes share, a status that is no edge target, a move by someone the step's <code>who</code> does not allow, or a move while an agent works on the job. To put a job at another step, use <code>mfactory move &lt;job&gt; &lt;step&gt;</code>.</p>
+  <p><code>who</code> works as on GitHub, with Jira accounts: <code>author</code> is the reporter, <code>operator</code> is the account the token belongs to, <code>maintainer</code> is anyone who can be assigned the issue (or <code>maintainers</code>), and a list holds account ids.</p>
+  <h3 id="tracker-when-the-board-changes">When the board changes</h3>
+  <pre data-lang="bash"><code>.factory/bin/mfactory tracker show      # each step, its status and its column, and what is wrong
+.factory/bin/mfactory tracker sync      # put every unfinished job's card in its step's status
+.factory/bin/mfactory tracker suggest   # the board that works well for the steps you have now</code></pre>
+  <p><code>tracker show</code> names a status Jira does not have, a status on no column of the board, statuses no step uses, and a move the pipeline needs that the workflow does not allow. Jira lists transitions for an issue, not for a workflow, so a status is checked through a card that is in it now; the rest are listed as not checked. <code>mfactory doctor</code> runs the same checks.</p>
+  <p>After renaming a column or editing <code>[tracker.jira.columns]</code>, run <code>tracker sync</code>. <code>mfactory queue</code> also moves a card that is where the factory left it and no longer where the mapping says.</p>
+  <h3 id="reaching-jira-rest-or-acli">Reaching Jira: REST or acli</h3>
+  <p>The factory reaches Jira through its REST API. The email comes from <code>email</code> or <code>email_env</code>. The token comes from <code>token_file</code>, or from <code>token_env</code> in the environment, or from that key in <code>.env</code>. When either is missing, it falls back to the Atlassian CLI, <a href="https://developer.atlassian.com/cloud/acli/"><code>acli</code></a>, which signs in on its own:</p>
+  <pre data-lang="bash"><code>acli jira auth login --web</code></pre>
+  <div class="scroll">
+    <table>
+      <thead><tr><th><code>via</code></th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">auto</td><td>The default. REST while the email and the token are both found. Otherwise acli, when it is installed. A <code>token_file</code> that is missing or unusable is an error, not a fallback.</td></tr>
+        <tr><td class="mono">rest</td><td>REST only. Missing credentials are an error.</td></tr>
+        <tr><td class="mono">acli</td><td>acli only, also when the credentials are set.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>acli reaches less of Jira than REST does, so with it:</p>
+  <ul>
+    <li><code>[tracker.jira] project</code> is required. acli cannot read a board, so the project's key scopes the queue, which is then every card of the project in the queue status (and <code>jql</code>), oldest first.</li>
+    <li>A moved card is not an answer: acli shows no issue history, so nobody can be named for the move. The card is moved back with a comment, and people reply in comments.</li>
+    <li>A <code>maintainer</code> step is answered by the operator or an account in <code>maintainers</code>. acli cannot say who can be assigned an issue.</li>
+    <li><code>tracker show</code> and <code>doctor</code> list the mapping without comparing it to the board or the workflow.</li>
+    <li>The operator's account is read from an issue assigned to it or reported by it, so the account needs one.</li>
+  </ul>
+  <p><code>mfactory doctor</code> says which of the two is in use.</p>
+  <p>Every comment the factory writes ends with the line <code>— mfactory</code>. The factory posts from the operator's own account, and that line is how it tells its comments from ones the operator typed, whichever way Jira is reached.</p>
+  <h3 id="tracker-what-else-differs">What else differs from GitHub issues</h3>
+  <ul>
+    <li>A job's issue is its Jira key, such as <code>PROJ-123</code>: <code>/mfactory run PROJ-123</code>, <code>mfactory answer PROJ-123 approve</code>.</li>
+    <li>The branch is <code>&lt;branch_prefix&gt;PROJ-123-&lt;job id&gt;</code>, the pull request title must contain the key, and its body starts with <code>Refs PROJ-123</code>, so Jira's development panel links them. <code>branch_pattern</code> must accept that branch.</li>
+    <li><code>[project] issue_link = "closes"</code> is refused when Jira is the only tracker: a pull request cannot close a Jira issue. With both trackers it applies to the GitHub issues.</li>
+    <li><code>[labels]</code> is not used. The queue column and the step columns say what the labels said.</li>
+    <li>Asks are posted on the Jira issue only, and comments on the pull request are not read as replies. A pull request merged by hand still continues the job.</li>
+    <li><code>mfactory close issue</code> moves the card to the status of <code>done</code>, or of <code>rejected</code> with <code>--not-planned</code>.</li>
+  </ul>
+  <h3 id="tracker-both">GitHub issues and a Jira board together</h3>
+  <pre data-lang="toml"><code>[tracker]
+kind = ["github", "jira"]
+
+[tracker.jira]
+site = "https://acme.atlassian.net"
+board = 1234
+
+[tracker.jira.columns]
+queue = "Ready for factory"
+# ... a status for each step, as above</code></pre>
+  <ul>
+    <li>Both queues feed the project: open issues with the queue label, and the cards in the queue column. The queue takes one from each in turn, starting with the first tracker in <code>kind</code>, so neither waits for the other to empty. <code>[run].concurrency</code> caps them together.</li>
+    <li>Each job asks and listens on its own tracker. A job from a GitHub issue is asked on the issue or its pull request, with the factory's labels. A job from a Jira card is asked in Jira, and its card follows the job. <code>/mfactory approve 12</code> and <code>/mfactory approve PROJ-123</code> both work.</li>
+    <li>Pull requests follow the issue. A GitHub issue's starts with <code>Refs #12</code>, or <code>Closes #12</code> with <code>issue_link = "closes"</code>. A Jira issue's starts with <code>Refs PROJ-123</code> and carries the key in its title.</li>
+    <li><code>mfactory file</code> opens the issue on the first tracker in <code>kind</code>. <code>mfactory file --tracker jira "&lt;title&gt;"</code> chooses.</li>
+    <li><code>[project] pr_title</code> and <code>pr_title_pattern</code> apply to every job's pull request, so with both trackers the pattern must also accept a title without a Jira key.</li>
+    <li>People are named per tracker, because a GitHub login and a Jira account id can look the same. In <code>authors</code> and <code>assignees</code>, a tracker left out is not filtered. A <code>who</code> table names every tracker. The words <code>author</code>, <code>maintainer</code> and <code>operator</code> stay plain strings.</li>
+  </ul>
+  <pre data-lang="toml"><code>[run]
+authors = { github = ["alice"], jira = ["712020:8a7d2c6e-1f6b-4c8e-9d1a-2b3c4d5e6f70"] }</code></pre>
+  <pre data-lang="yaml"><code>pipes:
+  default:
+    steps:
+      spec-approval:
+        who: { github: [alice], jira: ["712020:8a7d2c6e-1f6b-4c8e-9d1a-2b3c4d5e6f70"] }</code></pre>
+  <ul>
+    <li>When one tracker cannot be reached, the other's jobs carry on. <code>mfactory queue</code> prints <code>problem: Jira: &lt;reason&gt;</code>, a job waiting on that tracker shows <code>could not read Jira</code>, and the dashboard shows the problem. When neither can be reached, the command fails as before.</li>
+    <li>A job keeps the tracker it came from, so adding a second tracker leaves jobs in flight running. A job whose tracker is taken out of <code>kind</code> gets a <code>skip</code> row until the tracker is back.</li>
+    <li><code>mfactory doctor</code> checks both. <code>mfactory tracker show</code> and <code>tracker sync</code> work on the Jira board.</li>
+  </ul>
+
+  <h2 id="planner">Planner</h2>
+  <p>The planner reads the queue of every project in the workspace and suggests duplicates, dependencies, overlap, conflicts, and priority inversions. It only suggests. <code>mfactory plan approve</code> and <code>plan release</code> are what change a tracker or a job. How to read the findings is on the <a href="workspace.html#planner">workspace page</a>.</p>
+  <pre data-lang="toml"><code>[planner]
+enabled = true
+frequency = "medium"
+alert_at = "high"
+max_pairs = 40
+max_extra = 10
+priority = { labels = { urgent = "critical" }, jira = { Showstopper = "critical" } }</code></pre>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">[planner] enabled</td><td><code>true</code></td><td>Scan open tickets. <code>false</code> turns off the <code>plan</code> commands that read or change findings.</td></tr>
+        <tr><td class="mono">[planner] frequency</td><td><code>"medium"</code></td><td><code>high</code> every 5 minutes, <code>medium</code> every 30, <code>low</code> every 240. A scan runs when tickets changed and the interval has passed. <code>manual</code> never scans by itself.</td></tr>
+        <tr><td class="mono">[planner] alert_at</td><td><code>"high"</code></td><td>Findings at this severity or above count on the dashboard badge and under Needs attention: <code>low</code>, <code>medium</code>, or <code>high</code>.</td></tr>
+        <tr><td class="mono">[planner] max_pairs</td><td><code>40</code></td><td>Ticket pairs a scan may look at.</td></tr>
+        <tr><td class="mono">[planner] max_extra</td><td><code>10</code></td><td>Extra pairs the scan agent may add. The rest of its draft is dropped.</td></tr>
+        <tr><td class="mono">[planner] priority</td><td>empty maps</td><td>Extra names for <code>critical</code>, <code>high</code>, and <code>low</code>, plus an optional GitHub Projects field.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="telemetry">Telemetry</h2>
+  <p>Local execution records. Telemetry does not choose the next step, and a write failure does not fail the job. Nothing leaves the machine. Commands are on the <a href="cli.html#telemetry">CLI page</a>.</p>
+  <pre data-lang="toml"><code>[telemetry]
+enabled = true
+storage = "jsonl"
+retention_days = 90
+fail_open = true</code></pre>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Key</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">[telemetry] enabled</td><td><code>true</code></td><td><code>false</code> writes no telemetry files.</td></tr>
+        <tr><td class="mono">[telemetry] storage</td><td><code>"jsonl"</code></td><td>The only store in this version.</td></tr>
+        <tr><td class="mono">[telemetry] retention_days</td><td><code>90</code></td><td>Used by <code>mfactory telemetry prune</code>. Prune is explicit.</td></tr>
+        <tr><td class="mono">[telemetry] fail_open</td><td><code>true</code></td><td>A telemetry error is recorded and the job continues. <code>false</code> makes that error fail the command.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</article>
+<script src="docs.js"></script>
+</body>
+</html>

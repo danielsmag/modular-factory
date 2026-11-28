@@ -192,14 +192,18 @@ mfactory stop
 
 The page comes with the global install (`uv tool install modular-factory`). It is
 read-only and stays on your machine. Approvals and feedback go through
-`/mfactory` or an issue comment.
+`/mfactory` or an issue comment. It opens on Overview. A sidebar lists the
+views and collapses to icons.
 
-- **Board**: Jira boards you choose, GitHub issues, and factory jobs by step.
+- **Overview**: running, waiting, failed, and open pull requests, the jobs in
+  progress, who a job is waiting on, the pipe, the trackers, and runtime.
 - **Jobs**: every job, filtered and sorted, with the state of each step. A job
   opens its pipeline as a graph, its visits, files, cost, and agent logs.
-- **Config**: each pipe, its graph, its YAML, schema problems, and the merged
-  `factory/factory.toml` with the source of each value.
+- **Pipelines**: each pipe as a graph, with schema problems in its YAML.
+- **Trackers**: Jira boards you choose, GitHub issues, and factory jobs by step.
 - **Planner**: open findings and the action each one proposes.
+- **Settings**: `factory/factory.toml` merged over the defaults, and which file
+  set each value.
 
 ![The dashboard's jobs table, with each job's pipeline and the state of every step, all made up](docs/dashboard-jobs.png)
 
