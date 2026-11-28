@@ -222,6 +222,12 @@ class Factory(Humans, Cards, Scripted, Queue):
                      cwd=repo, check=False).returncode == 0
         if exists:
             run(["git", "worktree", "add", str(path), job["branch"]], cwd=repo)
+            return
+        # A new checkout, such as a CI runner picking up a job, has no local branch but the work may be on origin.
+        fetched = run(["git", "fetch", "origin", f"+refs/heads/{job['branch']}:refs/remotes/origin/{job['branch']}"],
+                      cwd=repo, check=False).returncode == 0
+        if fetched:
+            run(["git", "worktree", "add", "-b", job["branch"], str(path), f"origin/{job['branch']}"], cwd=repo)
         else:
             run(["git", "worktree", "add", "-b", job["branch"], str(path), f"origin/{base}"], cwd=repo)
 
