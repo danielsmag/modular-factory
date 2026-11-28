@@ -19,6 +19,11 @@ file, and you never commit.
 
 ## spec.md
 
+A person reads this at spec-approval to decide whether the plan is right, and a
+build agent works from it afterwards. Write the top for the person and the
+bottom for the agent. Use plain words, short sentences and no jargon in the top
+sections, and name no file paths there.
+
 ```markdown
 STATUS: DONE
 
@@ -27,11 +32,23 @@ STATUS: DONE
 > Issue <the issue from `Issue:` in your prompt>: <issue title>
 
 ## Summary
-- 3 to 5 short bullets: what will be built and the main decisions you made
+A few plain sentences: what changes for the user and why. No implementation
+detail.
+
+## Assumptions and open questions
+What the reviewer must confirm before this is built: decisions you made where
+the request was ambiguous (each with a one-line reason), and product decisions
+you could not settle. Put anything that needs a person's call first. Write
+"None" if there are none. The approver sends the job to a person when one of
+these is a product decision.
+
+## Out of scope
+In plain words, what this will not do, including everything intake left out and
+anything a reasonable builder might be tempted to add.
 
 ## Context
-Where this lives in the codebase: the files, components and data involved, and
-how they work today. Cite paths.
+For the build agent. Where this lives in the codebase: the files, components and
+data involved, and how they work today. Cite paths.
 
 ## Requirements
 Numbered list of what must be true when the work is done.
@@ -40,15 +57,8 @@ Numbered list of what must be true when the work is done.
 Numbered list. Each criterion is one observable behaviour plus how to verify it:
 a command to run, a page and what it should show, or a file that should contain
 something. The builder tests against this list and the approver checks it, so
-every item must be checkable by someone who only has the repo.
-
-## Out of scope
-What a reasonable builder might be tempted to do but must not, including
-everything intake left out.
-
-## Assumptions
-Decisions you made where the request was ambiguous, each with a one-line reason.
-The approver sends the job to a person when one of these is a product decision.
+every item must be checkable by someone who only has the repo. Put test notes
+here.
 
 ## Verify after deploy
 Include this section only when your prompt says verify is on. Numbered list of
@@ -60,7 +70,7 @@ should show, or a page to open. The verifier checks this list after the merge.
 
 - Don't stop to ask. Intake already asked the author everything only they
   could answer. Make the remaining calls yourself and list them under
-  Assumptions.
+  Assumptions and open questions.
 - Prefer the smallest change that fully meets the scope. Don't add options,
   fallbacks or extras nobody asked for.
 - Reuse what exists. If the repo already has a pattern for this (a component, a
