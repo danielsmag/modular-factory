@@ -418,15 +418,12 @@ function boardColumns(all) {
   const cols = projects.length === 1
     ? columnsOf(projects[0]).map((col) => Object.assign({}, col, { steps: col.steps.slice() }))
     : unionColumns(projects, all);
-  const queued = queueFor(projects);
-  if (queued.length) cols.unshift({ id: "queue", label: "Queue", cls: "", steps: [], queue: queued });
   // Cards in [tracker.jira.columns].watch statuses: shown as coming up, never built.
   const watched = queueFor(projects, ["watch"]);
   if (watched.length) cols.unshift({ id: "watching", label: "Watching", cls: "", steps: [], queue: watched });
   return cols;
 }
 function columnWho(col) {
-  if (col.id === "queue") return "not a job yet";
   if (col.id === "watching") return "never built";
   if (col.id === "needs-you" || col.id === "other" || col.id === "done") return col.steps.join(" · ");
   return col.steps.slice(1).join(" · ");
