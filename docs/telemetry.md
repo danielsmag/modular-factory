@@ -15,6 +15,7 @@ no Hub upload, database, or dashboard in this version.
 - [What is recorded](#what-is-recorded)
 - [Configuration fingerprint](#configuration-fingerprint)
 - [Usage and cost](#usage-and-cost)
+- [Known limits](#known-limits)
 - [Files](#files)
 - [Privacy](#privacy)
 - [Commands](#commands)
@@ -123,6 +124,28 @@ Events group by `step_execution_id`. The reason line is the first line of
 `job.history`, which this log does not copy. Usage, artifacts, config
 snapshots, and `run.started` / `run.ended` stay collapsed. Agent tool rows
 come from the activity log and hang under the matching step, round, and attempt.
+
+## Known limits
+
+These are documented, not fixed. Do not fill them with invented values.
+
+- `agent.started` is not emitted, `resolved_model` on step events is null,
+  `adapter_version` is null, Codex has no usage interface, and skill and rule
+  files outside the repository are not hashed (all described above).
+- **Jobs from before `entry_seq`.** Each entry to a step is numbered in
+  `job.json` (`entry_seq`, and `entered_seq` on the history entry), and that
+  number is part of `step.entered`, `step_execution_id` and the other per-entry
+  identifiers, so a step entered twice within one second stays distinct. A job
+  that was in flight when this was added has no number and keeps its old,
+  time-only identifiers; a step it enters twice within one second is still
+  recorded once.
+- **Each command is a run.** A fresh process records its own `run.started` and
+  `run.ended`, and `next` records `step.dispatched` again for a step that is
+  still pending. These are new events, not duplicates. History events are not
+  re-recorded.
+- **No recorded real run.** The tests drive the real script with Python playing
+  the agents. No job has been recorded in Claude Code, Cursor or Codex
+  ([what is untested](design.md#what-is-untested)).
 
 ## Files
 

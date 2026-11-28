@@ -258,7 +258,7 @@ class Humans:
         merges = [n for n, s in self._pipe(job).steps.items() if s["type"] == "merge"]
         target = self._pipe(job).steps[merges[0]]["on"]["MERGED"]["to"] if merges else "done"
         entry = {"step": old, "outcome": "MERGED-BY-HAND", "entered_at": job["entered_at"], "at": now(),
-                 "reason": f"PR #{job['pr']} was merged on GitHub"}
+                 "entered_seq": job.get("entry_seq"), "reason": f"PR #{job['pr']} was merged on GitHub"}
         job["reason"] = None
         landed, skipped = self._enter(job, target)
         job["history"].append(entry | {"to": landed, "skipped": skipped})

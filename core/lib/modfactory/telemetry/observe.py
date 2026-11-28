@@ -187,7 +187,8 @@ class Observer:
         step: str | None = _text(entry.get("step"))
         outcome: str | None = _text(entry.get("outcome"))
         target: str | None = _text(entry.get("to"))
-        entered: str | None = _text(entry.get("entered_at"))
+        raw_entered: str | None = _text(entry.get("entered_at"))
+        entered: str | None = _token(raw_entered, entry.get("entered_seq"))
         job_id: str = str(job["id"])
         skipped: list[str] = _names(entry.get("skipped"))
         reason_present: bool = bool(prior.get("reason_present")) or bool(entry.get("reason"))
@@ -202,7 +203,7 @@ class Observer:
             "reason_kind": reason_kind,
         }
         completed: dict[str, Any] = dict(common, **_model(factory, job, step or ""))
-        completed.update(_duration(entered, _text(entry.get("at"))))
+        completed.update(_duration(raw_entered, _text(entry.get("at"))))
         if self._settings.collect["git_metrics"]:
             completed.update(_git(factory, job))
         self._emit(
@@ -268,7 +269,7 @@ class Observer:
         step: str | None = _text(job.get("step"))
         if step is None or step in END_STATES:
             return
-        entered: str | None = _text(job.get("entered_at"))
+        entered: str | None = _job_token(job)
         payload: dict[str, Any] = dict(_model(factory, job, step), pipeline=_text(job.get("pipeline")))
         payload["role"] = _role(factory, job, step)
         payload["from_step"] = _from_step(job, step)
@@ -305,7 +306,7 @@ class Observer:
             return
         who_kind, who_count = _who(job)
         step: str | None = _text(job.get("step"))
-        entered: str | None = _text(job.get("entered_at"))
+        entered: str | None = _job_token(job)
         self._emit(
             "human.requested", job, f"human.requested|{job['id']}|{step}|{entered}",
             {"who_kind": who_kind, "who_count": who_count},
@@ -339,7 +340,7 @@ class Observer:
         )
 
     def _dispatched(self, factory: Any, job: dict[str, Any], agents: list[str]) -> None:
-        entered: str | None = _text(job.get("entered_at"))
+        entered: str | None = _job_token(job)
         step: str | None = _text(job.get("step"))
         listed: list[dict[str, str]] = []
         for index, name in enumerate(agents):
@@ -400,7 +401,7 @@ class Observer:
                 "duration_interval": "command",
             },
             step=step, attempt=_whole(job.get("attempt")), round_number=_whole(job.get("round")),
-            entered_at=_text(job.get("entered_at")), source="check",
+            entered_at=_job_token(job), source="check",
         )
 
     def _usage(self, factory: Any, job: dict[str, Any], config_hash: str | None) -> None:
@@ -428,7 +429,7 @@ class Observer:
             self._emit(
                 "usage.recorded", job, occurrence, payload, source="adapter", step=step,
                 attempt=_whole(job.get("attempt")), round_number=_whole(job.get("round")),
-                config_hash=config_hash, entered_at=_text(job.get("entered_at")),
+                config_hash=config_hash, entered_at=_job_token(job),
             )
         store.store.update_manifest(job_id, {"usage": memory})
 
@@ -536,6 +537,17 @@ class Observer:
         if isinstance(found, dict) and isinstance(found.get("type"), str):
             return str(found["type"])
         return None
+
+
+def _token(entered: str | None, seq: object) -> str | None:
+    """What names one entry to a step. Jobs from before `entry_seq` have none and keep the old, time-only token."""
+    if entered is None or not isinstance(seq, int) or isinstance(seq, bool):
+        return entered
+    return f"{entered}#{seq}"
+
+
+def _job_token(job: dict[str, Any]) -> str | None:
+    return _token(_text(job.get("entered_at")), job.get("entry_seq"))
 
 
 def _text(value: object) -> str | None:
