@@ -31,7 +31,8 @@ plan the queue across jobs
   plan release <ref>
   plan approve <F-n> | plan dismiss <F-n> [reason]
 other
-  checks | telemetry status | telemetry events | telemetry validate | telemetry export | telemetry prune
+  checks | telemetry status | telemetry events | telemetry trace
+  telemetry validate | telemetry export | telemetry prune
   dashboard | start dashboard | stop | version
 several projects
   workspace add [path] | remove [path] | list | queue | init
@@ -247,13 +248,16 @@ def parser() -> argparse.ArgumentParser:
 
     sub.add_parser("checks", help="run [checks].commands in the current directory")
     telemetry: argparse.ArgumentParser = sub.add_parser(
-        "telemetry", help="local execution records: status, export, validate, prune")
+        "telemetry", help="local execution records: status, events, trace, export, validate, prune")
     telemetry_sub: argparse._SubParsersAction[argparse.ArgumentParser] = telemetry.add_subparsers(
         dest="telemetry_what", required=True, metavar="<command>")
     telemetry_sub.add_parser("status", help="collection health and how much data is on disk")
     events: argparse.ArgumentParser = telemetry_sub.add_parser("events", help="print events for one job")
     events.add_argument("job", help="job id, its number, or its issue")
     events.add_argument("--type", dest="event_type", help="only this event type")
+    trace: argparse.ArgumentParser = telemetry_sub.add_parser(
+        "trace", help="print one job as a tree of steps, outcomes, and agent actions")
+    trace.add_argument("job", help="job id, its number, or its issue")
     telemetry_sub.add_parser("validate", help="report malformed records and schema problems")
     export: argparse.ArgumentParser = telemetry_sub.add_parser("export", help="write telemetry as JSONL or CSV")
     export.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")

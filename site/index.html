@@ -6,17 +6,17 @@
 <title>factory</title>
 <style>
 :root {
-  --bg: #0b0b0b;
-  --panel: #151515;
-  --panel-2: #1b1b1b;
-  --line: #2a2a2a;
-  --line-2: #3a3a3a;
-  --text: #f2f2f2;
-  --muted: #9a9a9a;
-  --accent: #ff4a26;
-  --accent-fill: #d93a1b;
-  --accent-deep: #a82812;
-  --good: #2fbf71;
+  --bg: #0c1218;
+  --panel: #141a22;
+  --panel-2: #1a212b;
+  --line: #2a3340;
+  --line-2: #3a4554;
+  --text: #e6ebf2;
+  --muted: #6e7784;
+  --accent: #3d8bfd;
+  --accent-fill: #1d4f9c;
+  --accent-deep: #163a78;
+  --good: #3dbe7a;
   --bad: #ff5a4f;
   --warn: #e0a83a;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
@@ -26,8 +26,7 @@
 html { color-scheme: dark; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
-  font: 14px/1.45 var(--sans); border-top: 3px solid var(--accent);
-  background-image: repeating-linear-gradient(to bottom, transparent 0 3px, rgba(255, 255, 255, .018) 3px 4px);
+  font: 14px/1.55 var(--sans); border-top: 3px solid var(--accent);
 }
 a { color: inherit; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
@@ -37,16 +36,14 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 /* ---- top bar ---- */
 .top {
   display: flex; align-items: center; gap: 28px; padding: 14px 28px; max-width: 1280px; margin: 0 auto;
-  font-family: var(--mono); position: relative; z-index: 2;
+  font-family: var(--sans); position: relative; z-index: 2;
 }
 .brand { display: flex; align-items: center; gap: 10px; font: 600 19px var(--sans); letter-spacing: -.01em; text-decoration: none; }
 .brand svg { width: 22px; height: 22px; }
 .nav { display: flex; gap: 6px; flex-wrap: wrap; }
-.nav a { padding: 3px 5px; text-decoration: none; font-size: 13px; white-space: nowrap; }
-.nav a::before { content: "["; }
-.nav a::after { content: "]"; }
-.nav a:hover { color: var(--accent); }
-.nav a[aria-current="page"] { background: var(--text); color: var(--bg); }
+.nav a { padding: 6px 8px; border-radius: 6px; text-decoration: none; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.nav a:hover { color: var(--text); background: rgba(255, 255, 255, .04); }
+.nav a[aria-current="page"] { background: rgba(61, 139, 253, .16); color: var(--text); }
 .tools { margin-left: auto; display: flex; align-items: center; gap: 12px; }
 .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-2); padding: 6px 10px; min-width: 210px; background: var(--bg); }
 .search:focus-within { border-color: var(--accent); }
@@ -54,10 +51,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 13px var(--mono); }
 .search input::placeholder { color: var(--muted); }
 kbd { font: 11px var(--mono); color: var(--muted); border: 1px solid var(--line-2); padding: 0 5px; border-radius: 2px; white-space: nowrap; }
-.cta { background: var(--text); color: var(--bg); font: 600 12px var(--mono); letter-spacing: .06em; padding: 9px 14px; text-decoration: none; white-space: nowrap; }
-.cta:hover { background: var(--accent); color: #000; }
+.cta { border: 1px solid var(--line-2); border-radius: 8px; color: var(--text); font: 600 12px var(--sans); padding: 7px 12px; text-decoration: none; white-space: nowrap; }
+.cta:hover { border-color: var(--text); }
 
-.sample { background: #1a120f; color: #ffb199; border-bottom: 1px solid #3a241c; text-align: center; font: 12px var(--mono); padding: 8px 16px; }
+.sample { background: #121a24; color: #c5d4ea; border-bottom: 1px solid var(--line); text-align: center; font: 12px var(--mono); padding: 8px 16px; }
 /* ---- stage ---- */
 .stage { position: relative; max-width: 1280px; margin: 0 auto; padding: 38px 28px 60px; }
 .wordmark { position: absolute; top: 30px; left: 50%; transform: translateX(-50%); width: min(880px, 90%); pointer-events: none; }
@@ -265,15 +262,15 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 28px 30px; color: var(--m
 <body>
 <header class="top">
   <a class="brand" href="#/board" aria-label="factory, board">
-    <svg viewBox="0 0 24 24" fill="none" stroke="#ff4a26" stroke-width="2" aria-hidden="true"><path d="M3 21V10l6 4V10l6 4V4h6v17z"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="#3d8bfd" stroke-width="2" aria-hidden="true"><path d="M3 21V10l6 4V10l6 4V4h6v17z"/></svg>
     factory
   </a>
   <nav class="nav" aria-label="Views">
-    <a href="#/board" data-view="board">Board</a>
-    <a href="#/pipeline" data-view="pipeline">Pipeline</a>
-    <a href="#/jobs" data-view="jobs">Jobs</a>
     <a href="#/overview" data-view="overview">Overview</a>
-    <a href="#/config" data-view="config">Config</a>
+    <a href="#/jobs" data-view="jobs">Jobs</a>
+    <a href="#/board" data-view="board">Trackers</a>
+    <a href="#/pipeline" data-view="pipeline">Pipelines</a>
+    <a href="#/config" data-view="config">Settings</a>
   </nav>
   <div class="tools">
     <label class="search">
@@ -282,7 +279,7 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 28px 30px; color: var(--m
       <input id="search" type="search" placeholder="Search jobs..." autocomplete="off" spellcheck="false">
       <kbd id="hotkey">Ctrl K</kbd>
     </label>
-    <a class="cta" href="https://danielsmag.github.io/modular-factory/docs/" target="_blank" rel="noopener noreferrer">DOCS</a>
+    <a class="cta" href="https://danielsmag.github.io/modular-factory/docs/" target="_blank" rel="noopener noreferrer">Docs</a>
   </div>
 </header>
 <p class="sample" role="note">Sample data. These jobs are made up, so you can look at the dashboard.</p>
@@ -297,12 +294,12 @@ footer { max-width: 1280px; margin: 0 auto; padding: 0 28px 30px; color: var(--m
     </div>
     <div class="body">
       <nav class="rail" aria-label="Views, as icons">
-        <a href="#/board" data-view="board" title="Board" aria-label="Board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg></a>
-        <a href="#/pipeline" data-view="pipeline" title="Pipeline" aria-label="Pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.5 8l4.3 7.7M17.5 8l-4.3 7.7"/></svg></a>
+        <a href="#/board" data-view="board" title="Trackers" aria-label="Trackers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg></a>
+        <a href="#/pipeline" data-view="pipeline" title="Pipelines" aria-label="Pipelines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.5 8l4.3 7.7M17.5 8l-4.3 7.7"/></svg></a>
         <a href="#/jobs" data-view="jobs" title="Jobs" aria-label="Jobs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></a>
         <a href="#/overview" data-view="overview" title="Overview" aria-label="Overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19V5M4 19h16"/><path d="M7 15l4-4 3 3 5-6"/></svg></a>
         <hr>
-        <a href="#/config" data-view="config" title="Config" aria-label="Config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></a>
+        <a href="#/config" data-view="config" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></a>
       </nav>
       <section class="view" id="view" aria-live="off"></section>
     </div>
@@ -460,14 +457,14 @@ function areaChart(all) {
   const y = (v) => T + (1 - v / top) * (H - T - B);
   const root = svg("svg", { class: "chart", viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Jobs merged over ${count} days, as a running total: ${total}` });
   const grad = svg("linearGradient", { id: "fill", x1: 0, y1: 0, x2: 0, y2: 1 },
-    svg("stop", { offset: "0", "stop-color": "#ff4a26", "stop-opacity": ".55" }), svg("stop", { offset: "1", "stop-color": "#ff4a26", "stop-opacity": ".04" }));
+    svg("stop", { offset: "0", "stop-color": "#3d8bfd", "stop-opacity": ".55" }), svg("stop", { offset: "1", "stop-color": "#3d8bfd", "stop-opacity": ".04" }));
   root.append(svg("defs", {}, grad));
   for (let i = 0; i <= ticks; i++) {
     const v = Math.round((top * i) / ticks);
     root.append(svg("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: "#232323" }), svg("text", { x: L - 8, y: y(v) + 3, "text-anchor": "end", text: v }));
   }
   const line = values.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  root.append(svg("path", { d: `${line} L${x(values.length - 1)},${y(0)} L${x(0)},${y(0)} Z`, fill: "url(#fill)" }), svg("path", { d: line, fill: "none", stroke: "#ff4a26", "stroke-width": 1.6 }));
+  root.append(svg("path", { d: `${line} L${x(values.length - 1)},${y(0)} L${x(0)},${y(0)} Z`, fill: "url(#fill)" }), svg("path", { d: line, fill: "none", stroke: "#3d8bfd", "stroke-width": 1.6 }));
   if (total) root.append(svg("line", { x1: x(0), x2: x(values.length - 1), y1: y(0), y2: y(total), stroke: "#d8d8d8", "stroke-dasharray": "4 4", "stroke-width": 1 }));
   const every = Math.max(1, Math.ceil(axis.length / 8));
   axis.forEach((day, i) => {
@@ -515,7 +512,7 @@ function board() {
   const present = names.filter((name) => shown.some((job) => job.step === name));
   shown.forEach((job) => { if (job.step && !present.includes(job.step)) present.push(job.step); });
   return [
-    el("h1", { text: "Board" }),
+    el("h1", { text: "Trackers" }),
     el("p", { class: "sub", text: "Jobs by step" }),
     present.length ? el("div", { class: "kanban" }, present.map((name) => {
       const mine = shown.filter((job) => job.step === name);
@@ -703,7 +700,7 @@ function pipeline() {
       e.outcome, el("span", { class: "dim", text: " → " }), e.to, e.max !== null && e.max !== undefined ? el("span", { class: "dim", text: `  max ${e.max}` }) : null))),
     el("td", { class: "mono dim", text: count(step.name) || "-" })));
   return [
-    el("h1", { text: "Pipeline" }),
+    el("h1", { text: "Pipelines" }),
     el("p", { class: "sub", text: `Starts at ${graph.start}. When an edge's max is used up, the job goes to ${graph.escalate_to}.` }),
     el("div", { class: "pipe" },
       el("div", { class: "panel" }, el("div", { class: "scroll" }, pipelineGraph(graph, count)),
@@ -811,12 +808,12 @@ function jobsView(id) {
 
 // ---- config ----
 function configView() {
-  if (!state.config) return [el("h1", { text: "Config" }), el("p", { class: "sub", text: "Loading..." })];
+  if (!state.config) return [el("h1", { text: "Settings" }), el("p", { class: "sub", text: "Loading..." })];
   const sources = ["all", ...new Set(state.config.map((r) => r.source))];
   const q = state.query.trim().toLowerCase();
   const rows = state.config.filter((r) => (state.source === "all" || r.source === state.source) && (!q || r.key.toLowerCase().includes(q) || JSON.stringify(r.value).toLowerCase().includes(q)));
   return [
-    el("h1", { text: "Config" }),
+    el("h1", { text: "Settings" }),
     el("p", { class: "sub", text: "factory.toml merged over the defaults, and where each value comes from" }),
     el("div", { class: "filters", role: "group", "aria-label": "Source" }, sources.map((s) => el("button", { type: "button", "aria-pressed": String(state.source === s), text: s, onclick: () => { state.source = s; render(); } }))),
     el("div", { class: "panel" }, rows.length ? el("div", { class: "scroll" }, el("table", {},
@@ -881,7 +878,7 @@ const search = document.getElementById("search");
 if (/Mac|iPhone|iPad/.test(navigator.platform)) document.getElementById("hotkey").textContent = "⌘ K";
 search.addEventListener("input", () => {
   state.query = search.value;
-  if (route().view === "pipeline") location.hash = "#/jobs"; else render();
+  render();
 });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search.focus(); search.select(); }

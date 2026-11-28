@@ -1404,6 +1404,7 @@ An install from before this version needs that ignore line, or a fresh `mfactory
 mfactory telemetry status
 mfactory telemetry events 004
 mfactory telemetry events 004 --type step.completed
+mfactory telemetry trace 004
 mfactory telemetry validate
 mfactory telemetry export --format jsonl
 mfactory telemetry export --type step.completed --format csv

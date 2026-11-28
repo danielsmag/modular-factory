@@ -16,7 +16,7 @@ const GH_FILTER_KEY = "mfactory.github.filter";
 const GH_FILTER_NAMES = ["all", "mine", "outside"];
 const RUNNING = new Set(["agent", "checks", "review", "merge", "verify"]);
 const CHOICE_KEY = "mfactory.workspace.selected";
-const FOOT_NOTE = "read-only · approvals and feedback go through /mfactory or an issue comment";
+const READ_ONLY = "Read-only here. Copy a reply and run it in your coding tool, or comment on the issue.";
 const FALLBACK = [
   ["intake", ["intake", "ask-author"]],
   ["spec", ["spec"]],
@@ -124,7 +124,7 @@ const state = {
   memo: new Map(), jobsStamp: 0, queueStamp: 0,
   pipelines: null, jobSort: prefs.get("mfactory.jobs.sort", { key: "started", dir: -1 }),
   jobFilter: prefs.get("mfactory.jobs.filter", "all"), jobPipe: "all", jobTab: prefs.get("mfactory.job.tab", "graph"),
-  jobNode: null, logType: "all", telemetry: null, dagZoom: {}, pipeView: prefs.get("mfactory.pipeView", "default"),
+  jobNode: null, logType: "all", logView: "trace", telemetry: null, dagZoom: {}, pipeView: prefs.get("mfactory.pipeView", "default"),
   cfgPipe: prefs.get("mfactory.cfgPipe", "default"), cfgTab: "dag",
   planner: null, plannerNotify: prefs.get(PLANNER_NOTIFY_KEY, false) === true,
   hubStatus: "all", hubTracker: "all",
@@ -222,7 +222,7 @@ function chip(job) {
 function matches(job) {
   const q = state.query.trim().toLowerCase();
   if (!q) return true;
-  return [job.project, job.projectName, job.id, job.title, issueRef(job.issue), job.step, job.author, ...jobPrs(job).map((p) => "#" + p.number)].some((v) => String(v || "").toLowerCase().includes(q));
+  return [job.project, job.projectName, job.id, job.title, job.pipeline, issueRef(job.issue), job.step, job.author, ...jobPrs(job).map((p) => "#" + p.number)].some((v) => String(v || "").toLowerCase().includes(q));
 }
 function visibleProjects() {
   if (!state.workspace) return [];
@@ -1340,7 +1340,7 @@ function column(col, shown) {
       el("h3", { text: col.label }),
       who ? el("span", { class: "who", text: who }) : null,
       el("span", { class: "count", text: String(mine.length) })),
-    mine.length ? mine.map((item) => col.queue ? queueCard(item) : jobCard(item)) : el("p", { class: "kempty", text: "—" }));
+    mine.length ? mine.map((item) => col.queue ? queueCard(item) : jobCard(item)) : el("p", { class: "kempty", text: "None in this column." }));
 }
 const ACTIVITY_NOTICE = "Agent activity is recorded for Claude Code and Cursor.";
 function projectTools(project) {
@@ -1415,13 +1415,20 @@ function nowPanel(shown) {
   });
   if (nowPending(shown)) {
     return el("section", { class: "now", "aria-label": "Now" },
-      head, el("p", { class: "kempty", text: "Loading..." }));
+      head, el("p", { class: "kempty", text: "Loading…" }));
   }
   return el("section", { class: "now", "aria-label": "Now" },
-    head, rows.length ? el("div", { class: "now-rows" }, rows) : el("p", { class: "kempty", text: "Nothing running" }));
+    head, rows.length ? el("div", { class: "now-rows" }, rows) : el("p", { class: "kempty", text: "Nothing is running." }));
+}
+function activityTargets(shown) {
+  return shown.filter((job) => {
+    if (!jobRecordsActivity(job)) return false;
+    const step = stepOf(job.step, job);
+    return !!(step && RUNNING.has(step.type) && !job.waiting);
+  });
 }
 function nowPending(shown) {
-  return shown.some((job) => jobRecordsActivity(job) && !(state.nowSeen && state.nowSeen[nowKey(job)]));
+  return activityTargets(shown).some((job) => !(state.nowSeen && state.nowSeen[nowKey(job)]));
 }
 function nowPanelKey() {
   if (!visibleRecordsActivity()) return "notice";
@@ -1471,15 +1478,41 @@ function problemLines() {
   return lines.map((text) => el("p", { class: "error", text }))
     .concat(notices.map((text) => el("p", { class: "stale", text })));
 }
+function boardNarrow() {
+  return typeof matchMedia !== "undefined" && matchMedia("(max-width: 700px)").matches;
+}
+// Phone width shows one column at a time. prefer is the index to open first.
+function columnStrip(key, cols, renderOne, prefer, extra) {
+  if (!cols.length) return null;
+  const klass = "kanban" + (extra ? " " + extra : "");
+  if (!boardNarrow() || cols.length < 2) {
+    return el("div", { class: klass, "data-scroll-key": key }, cols.map((col, index) => renderOne(col, index)));
+  }
+  if (!state.colIndex) state.colIndex = {};
+  let index = state.colIndex[key];
+  if (index == null) index = prefer >= 0 ? prefer : 0;
+  if (index >= cols.length) index = cols.length - 1;
+  if (index < 0) index = 0;
+  state.colIndex[key] = index;
+  const go = (next) => { state.colIndex[key] = next; render(); };
+  const label = cols[index].label || cols[index].name || "Column";
+  return el("div", { class: "kanban-one" },
+    el("div", { class: "col-switch" },
+      el("button", { type: "button", text: "Previous", disabled: index === 0, onclick: () => go(index - 1) }),
+      el("span", { text: label + " · " + (index + 1) + " of " + cols.length }),
+      el("button", { type: "button", text: "Next", disabled: index === cols.length - 1, onclick: () => go(index + 1) })),
+    el("div", { class: "kanban single" + (extra ? " " + extra : ""), "data-scroll-key": key }, renderOne(cols[index], index)));
+}
 function board() {
   const all = jobs();
   const shown = all.filter(matches);
   const cols = boardColumns(all);
+  const prefer = cols.findIndex((col) => col.cls === "human" && shown.some((job) => col.steps.includes(job.step)));
   const kanban = () => (cols.length
-    ? el("div", { class: "kanban", "data-scroll-key": "factory" }, cols.map((col) => column(col, shown)))
-    : el("p", { class: "kempty", text: state.workspace && !state.projects.length ? "no projects yet" : "no jobs" }));
+    ? columnStrip("factory", cols, (col) => column(col, shown), prefer)
+    : el("p", { class: "kempty", text: state.workspace && !state.projects.length ? "No projects yet." : "No jobs yet." }));
   const head = (count) => el("div", { class: "head" },
-    el("div", {}, el("h1", { text: "Board" }), el("p", { class: "sub", text: boardSub() })),
+    el("div", {}, el("h1", { text: "Trackers" }), el("p", { class: "sub", text: boardSub() })),
     count ? el("span", { class: "src", text: count }) : null);
   // Files served without the dashboard's server have no Jira or GitHub routes: the factory alone.
   if (!state.workspace) return withDrawer([head(shown.length + " of " + all.length), ...problemLines(), nowPanel(shown), kanban()]);
@@ -1737,14 +1770,17 @@ function boardBody(project, board, entry) {
         text: "Remove this board", onclick: () => dropBoard(project.id, board) }));
   }
   const scroll = "jira:" + project.id + ":" + board;
-  return memo(scroll, [entry.json, state.query, state.jobsStamp, state.queueStamp, drawerKey()].join("\n"), () =>
-    el("div", { class: "kanban jira", "data-scroll-key": scroll }, (entry.data.columns || []).map((col, index) => {
+  const columns = entry.data.columns || [];
+  const narrow = boardNarrow() ? "n" : "w";
+  const picked = state.colIndex && state.colIndex[scroll];
+  return memo(scroll, [entry.json, state.query, state.jobsStamp, state.queueStamp, drawerKey(), narrow, picked].join("\n"), () =>
+    columnStrip(scroll, columns, (col, index) => {
       const cards = (col.cards || []).filter((card) => textMatches([card.key, card.title, card.status, card.assignee, card.type, ...(card.labels || [])]));
       return el("section", { class: "kcol", "aria-label": col.name },
         el("div", { class: "kcol-head" }, el("h3", { text: col.name }), el("span", { class: "count", text: String(cards.length) })),
         el("div", { class: "kcol-cards", "data-scroll-key": scroll + ":" + index },
-          cards.length ? cards.map((card) => jiraCard(project, card)) : el("p", { class: "kempty", text: "—" })));
-    })));
+          cards.length ? cards.map((card) => jiraCard(project, card)) : el("p", { class: "kempty", text: "None in this column." })));
+    }, 0, "jira"));
 }
 function priorityClass(priority) {
   return /highest|high|blocker|critical/i.test(String(priority || "")) ? "hot" : "";
@@ -2149,8 +2185,19 @@ function hubSelect(key, label, value, options) {
       onchange: (event) => { state[key] = event.target.value; render(); },
     }, options.map((option) => el("option", { value: option[0], text: option[1], selected: value === option[0] }))));
 }
-function kpiStat(label, value, detail, tone) {
-  return el("article", { class: "kpi" + (tone ? " " + tone : "") },
+function showJobs(filter) {
+  state.jobFilter = filter;
+  prefs.set("mfactory.jobs.filter", filter);
+  const here = route();
+  if (here.view === "jobs" && !here.id) render();
+  else location.hash = "#/jobs";
+}
+function kpiStat(label, value, detail, tone, onclick) {
+  return el(onclick ? "button" : "article", {
+    type: onclick ? "button" : null,
+    class: "kpi" + (tone ? " " + tone : ""),
+    onclick,
+  },
     el("div", { class: "kpi-label", text: label }),
     el("div", { class: "kpi-val", text: value }),
     detail ? el("div", { class: "kpi-detail", text: detail }) : null);
@@ -2161,6 +2208,36 @@ function overviewSub() {
   if (!projects.length) return "No projects yet";
   if (projects.length === 1) return projects[0].description || projects[0].path || "Running slots, merged jobs, and every job";
   return projects.length + " projects";
+}
+function plannerAlerts() {
+  const body = state.planner;
+  const head = el("div", { class: "head" },
+    el("h2", { text: "Planner alerts" }),
+    el("a", { class: "ext", href: "#/planner", text: "Planner" }));
+  const panel = (...kids) => el("section", { class: "panel alerts", "aria-label": "Planner alerts" }, head, kids);
+  if (!body) return panel(el("p", { class: "dim", text: "Loading…" }));
+  if (!body.scanned_at) {
+    return panel(el("p", { class: "dim" }, "No scan yet. Run ", el("code", { text: "/mfactory plan summary" }), " or ", el("code", { text: "mfactory plan scan --force" }), "."));
+  }
+  const levels = ["low", "medium", "high"];
+  const floor = Math.max(levels.indexOf(body.alert_at), 0);
+  const urgent = (body.findings || []).filter((finding) => levels.indexOf(finding.severity) >= floor);
+  if (!urgent.length) return panel(el("p", { class: "dim", text: "No alerts." }));
+  const rows = urgent.map((finding) => {
+    const severity = finding.severity === "high" ? "bad" : finding.severity === "medium" ? "wait" : "off";
+    const command = "mfactory plan approve " + finding.id;
+    return el("tr", {},
+      el("td", {}, el("span", { class: "chip " + severity, text: finding.severity })),
+      el("td", {}, el("div", { text: finding.kind || "" }), el("div", { class: "mono dim", text: finding.id })),
+      el("td", { class: "wrap" }, (finding.tickets || []).map((ticket) => el("div", { class: "finding-ticket" },
+        link(ticket.url, ticket.ref),
+        ticket.title ? el("span", { class: "dim", text: " " + ticket.title }) : null))),
+      el("td", { class: "wrap" }, finding.summary || finding.action || ""),
+      el("td", {}, el("div", { class: "cmd" }, el("code", { text: command }), copyButton(command, true))));
+  });
+  return panel(el("div", { class: "scroll" }, el("table", { class: "hub-table alerts-table" },
+    el("thead", {}, el("tr", {}, ["Severity", "Kind", "Tickets", "Summary", "Approve"].map((title) => el("th", { scope: "col", text: title })))),
+    el("tbody", {}, rows))));
 }
 function overview() {
   const all = jobs();
@@ -2194,7 +2271,7 @@ function overview() {
     if (diff) return diff;
     return (time(touchedAt(b)) || 0) - (time(touchedAt(a)) || 0);
   });
-  const listed = shown.slice(0, 12);
+  const listed = shown;
   const pipe = hubPipe();
   const graph = pipe && pipe.graph;
   const names = graph ? spineNames(graph) : [];
@@ -2214,7 +2291,7 @@ function overview() {
       el("td", { class: "issue-cell" },
         el("div", { class: "mono issue", text: issueRef(job.issue) }),
         tracker ? el("div", { class: "dim mono", text: tracker }) : null),
-      el("td", { class: "title" }, el("div", { title: job.title || "", text: job.title || "" })),
+      el("td", { class: "title" }, el("div", { text: job.title || "" })),
       el("td", { class: "step" },
         el("div", { class: "mono", text: job.step || "—" }),
         pipeLabel || job.round ? el("div", { class: "dim mono", text: [pipeLabel, job.round ? "round " + job.round : ""].filter(Boolean).join(" · ") }) : null),
@@ -2228,17 +2305,26 @@ function overview() {
       el("thead", {}, el("tr", {}, ["Job", "Issue", "Title", "Step", "Status", "PR", "Updated"].map((title, index) => el("th", { scope: "col", class: index >= 5 ? "opt" : null, text: title })))),
       el("tbody", {}, rows)))
     : el("div", { class: "empty" }, filtered ? "No job matches." : enqueueNodes().concat([" and run ", el("code", { text: "/mfactory run" }), "."]));
-  const approvals = waiting.slice(0, 4).map((job) => {
+  const approvals = waiting.map((job) => {
     const command = (commands(job) || [])[0] || "";
-    return el("article", { class: "approval" },
-      el("div", { class: "approval-top" },
-        el("a", { class: "mono issue", href: jobHref(job), text: issueRef(job.issue) }),
-        el("span", { class: "mono dim", text: job.step || "" })),
-      el("strong", { text: job.title || job.id }),
-      el("p", { text: waitingAudience(job) + (job.projectName && many ? " · " + job.projectName : "") }),
-      job.reason ? el("p", { text: job.reason }) : null,
-      command ? el("div", { class: "cmd" }, el("code", { text: command }), copyButton(command)) : null);
+    return el("tr", {
+      class: "link", tabindex: 0,
+      onclick: (event) => { if (!event.target.closest("a, button")) openJob(job); },
+      onkeydown: (event) => { if (event.key === "Enter" && !event.target.closest("a, button")) openJob(job); },
+    },
+      el("td", { class: "mono" }, el("a", { href: jobHref(job), text: issueRef(job.issue) })),
+      el("td", { class: "wrap" }, el("div", { text: job.title || job.id }),
+        el("div", { class: "dim", text: waitingAudience(job) + (job.projectName && many ? " · " + job.projectName : "") })),
+      el("td", { class: "mono", text: job.step || "" }),
+      el("td", { class: "wrap dim" }, job.reason || ""),
+      el("td", {}, command ? el("div", { class: "cmd" }, el("code", { text: command }), copyButton(command, true)) : null));
   });
+  const waitingTable = approvals.length
+    ? el("div", { class: "scroll" }, el("table", { class: "hub-table wait-table" },
+      el("thead", {}, el("tr", {}, ["Issue", "Job", "Step", "Why", "Reply"].map((title) => el("th", { scope: "col", text: title })))),
+      el("tbody", {}, approvals),
+      el("caption", { class: "sr", text: READ_ONLY })))
+    : el("p", { class: "dim", text: "No job is waiting on a person." });
   const stepsByName = new Map(((graph && graph.steps) || []).map((step) => [step.name, step]));
   const flow = names.length ? el("div", { class: "flow", role: "list", "aria-label": "Steps on " + pipeName }, names.flatMap((name, index) => {
     const count = all.filter((job) => job.step === name).length;
@@ -2285,14 +2371,15 @@ function overview() {
     : el("p", { class: "dim", text: "No tracker in the index yet." });
   return [el("div", { class: "hub" },
     el("div", { class: "hub-title" },
-      el("div", { class: "hub-title-row" }, el("h1", { text: "Overview" }), el("span", { class: "mode-badge", text: "local" })),
+      el("div", { class: "hub-title-row" }, el("h1", { text: "Overview" })),
       el("p", { class: "sub", text: overviewSub() })),
     problemLines(),
+    plannerAlerts(),
     el("div", { class: "hub-kpis" },
-      kpiStat("Running", String(running.length), slotNote(), running.length ? "live" : ""),
-      kpiStat("Waiting", String(waiting.length), waiting.length ? waitingNote : "none", waiting.length ? "hot" : ""),
-      kpiStat("Failed", String(failed.length), failed.length ? "failed step" : "none", failed.length ? "bad" : ""),
-      kpiStat("Open PRs", String(openPrs.length), openPrs.length ? "unmerged" : "none", "")),
+      kpiStat("Running", String(running.length), slotNote(), running.length ? "live" : "", () => showJobs("running")),
+      kpiStat("Waiting", String(waiting.length), waiting.length ? waitingNote : "none", waiting.length ? "hot" : "", () => showJobs("waiting")),
+      kpiStat("Failed", String(failed.length), failed.length ? "failed step" : "none", failed.length ? "bad" : "", () => showJobs("failed")),
+      kpiStat("Open PRs", String(openPrs.length), openPrs.length ? "unmerged" : "none", "", () => showJobs("prs"))),
     el("div", { class: "hub-mid" },
       el("section", { class: "panel", "aria-label": "Jobs" },
         el("div", { class: "head" },
@@ -2301,13 +2388,13 @@ function overview() {
         el("div", { class: "hub-tools" },
           hubSelect("hubStatus", "Status", state.hubStatus, statusOptions),
           kinds.length > 1 ? hubSelect("hubTracker", "Tracker", state.hubTracker, trackerOptions) : null),
-        table,
-        shown.length > listed.length ? el("p", { class: "more", text: listed.length + " of " + shown.length + " shown." }) : null),
+        table),
       el("section", { class: "panel", "aria-label": "Waiting on a person" },
         el("div", { class: "head" },
           el("h2", { text: "Waiting (" + waiting.length + ")" }),
           waiting.length ? el("a", { class: "ext", href: "#/jobs", onclick: () => { state.jobFilter = "waiting"; prefs.set("mfactory.jobs.filter", "waiting"); }, text: "All" }) : null),
-        approvals.length ? approvals : el("p", { class: "dim", text: "No job is waiting on a person." }))),
+        el("p", { class: "approval-note", text: READ_ONLY }),
+        waitingTable)),
     el("section", { class: "panel", "aria-label": "Pipe" },
       el("div", { class: "head" },
         el("div", {},
@@ -2318,7 +2405,7 @@ function overview() {
       flow),
     el("div", { class: "hub-bottom" },
       el("section", { class: "panel", "aria-label": "Trackers" },
-        el("div", { class: "head" }, el("h2", { text: "Trackers" }), el("a", { class: "ext", href: "#/board", text: "Board" })),
+        el("div", { class: "head" }, el("h2", { text: "Trackers" }), el("a", { class: "ext", href: "#/board", text: "Trackers" })),
         trackerBlock),
       el("section", { class: "panel", "aria-label": "Runtime" },
         el("div", { class: "head" }, el("h2", { text: "Runtime" }), fresh ? el("span", { class: "mono dim", text: "index " + ago(fresh) }) : null),
@@ -2444,7 +2531,7 @@ function pipelineBlock(project, jobList) {
     nodes.push(el("div", { class: "ptabs", role: "tablist", "aria-label": "Pipes" },
       list.map((p) => pipeTab(holder, p.name, p.name, String(jobList.filter((j) => (j.pipeline || "default") === p.name).length) + " jobs"))));
   }
-  if (!graph || !Array.isArray(graph.steps)) return nodes.concat([el("div", { class: "notice", text: "This pipe could not be drawn. See Config for its problems." })]);
+  if (!graph || !Array.isArray(graph.steps)) return nodes.concat([el("div", { class: "notice", text: "This pipe could not be drawn. See Settings for its problems." })]);
   nodes.push(el("p", { class: "sub" },
     chosen.description ? chosen.description + " · " : "",
     `Starts at ${graph.start}. When an edge's max is used up, the job goes to ${graph.escalate_to}.`,
@@ -2454,14 +2541,15 @@ function pipelineBlock(project, jobList) {
   return nodes;
 }
 function pipeline() {
-  const nodes = [el("h1", { text: "Pipes" })];
-  if (!state.workspace) return nodes.concat(pipelineBlock(null, jobs()));
+  const nodes = [el("h1", { text: "Pipelines" })];
+  const listed = jobs().filter(matches);
+  if (!state.workspace) return nodes.concat(pipelineBlock(null, listed));
   const projects = visibleProjects();
-  if (!projects.length) return nodes.concat([el("p", { class: "kempty", text: "no projects yet" })]);
+  if (!projects.length) return nodes.concat([el("p", { class: "kempty", text: "No projects yet." })]);
   projects.forEach((project) => {
     if (projects.length > 1) nodes.push(el("h2", { class: "block-title", text: project.name || project.id }));
     if (project.error) nodes.push(el("p", { class: "error", text: String(project.error) }));
-    nodes.push(...pipelineBlock(project, jobs().filter((job) => job.project === project.id)));
+    nodes.push(...pipelineBlock(project, listed.filter((job) => job.project === project.id)));
   });
   return nodes;
 }
@@ -2635,8 +2723,10 @@ function statusChips(all) {
     type: "button", class: "fchip" + (id !== "all" ? " st-" + id : ""), "aria-pressed": String(pick === id), "data-focus": "jobfilter:" + id,
     onclick: () => { state.jobFilter = id; prefs.set("mfactory.jobs.filter", id); render(); },
   }, id !== "all" ? el("i", { class: "dot", "aria-hidden": "true" }) : null, label, el("b", { text: String(n) }));
+  const prs = all.filter(openPr).length;
   return el("div", { class: "fchips", role: "group", "aria-label": "Status" },
-    chipFor("all", "All", all.length), STATUS_ORDER.filter((st) => counts[st]).map((st) => chipFor(st, STATUS_LABEL[st], counts[st])));
+    chipFor("all", "All", all.length), STATUS_ORDER.filter((st) => counts[st]).map((st) => chipFor(st, STATUS_LABEL[st], counts[st])),
+    prs || pick === "prs" ? chipFor("prs", "Open PRs", prs) : null);
 }
 function pipelineSelect(all) {
   const names = [...new Set(all.map((job) => job.pipeline || "default"))].sort();
@@ -2646,10 +2736,13 @@ function pipelineSelect(all) {
       el("option", { value: "all", text: "all", selected: state.jobPipe === "all" || !state.jobPipe }),
       names.map((n) => el("option", { value: n, text: n, selected: state.jobPipe === n }))));
 }
+function openPr(job) {
+  return !!(job.pr && !["done", "rejected", "failed"].includes(statusOf(job)));
+}
 function jobsTable(all) {
   const pick = state.jobFilter || "all";
   const shown = sortJobs(all.filter(matches)
-    .filter((job) => pick === "all" || statusOf(job) === pick)
+    .filter((job) => pick === "all" || (pick === "prs" ? openPr(job) : statusOf(job) === pick))
     .filter((job) => !state.jobPipe || state.jobPipe === "all" || (job.pipeline || "default") === state.jobPipe));
   const many = state.workspace && state.selected === "all" && visibleProjects().length > 1;
   const open = (job) => { location.hash = jobHref(job); };
@@ -2911,6 +3004,7 @@ function ensureTelemetry(job) {
   const key = telemetryKey(job);
   if (state.telemetry && state.telemetry.key === key) return;
   state.logType = "all";
+  state.logView = "trace";
   state.telemetry = { key, events: null, error: null, truncated: false, malformed: 0, seq: 0 };
   fetchTelemetry(job);
 }
@@ -2944,8 +3038,16 @@ function telemetryDetail(event) {
   const payload = event.payload || {};
   const bits = [];
   if (payload.outcome) bits.push(String(payload.outcome) + (payload.to_step ? " → " + payload.to_step : ""));
+  if (payload.from_step) bits.push("from " + payload.from_step);
+  if (payload.name && (event.event_type === "agent.started" || event.event_type === "agent.completed" || event.event_type === "check.completed")) bits.push(String(payload.name));
+  if (payload.configured_model || payload.tool) bits.push(String(payload.configured_model || payload.tool));
+  if (payload.role) bits.push(String(payload.role));
+  if (payload.duration_ms != null) bits.push(span(Math.round(Number(payload.duration_ms) / 1000)));
   if (payload.verdict) bits.push(String(payload.verdict));
   if (payload.reviewer) bits.push(String(payload.reviewer));
+  if (payload.who_kind) bits.push(String(payload.who_kind));
+  if (payload.category && payload.code) bits.push(String(payload.category) + " " + payload.code);
+  else if (payload.code) bits.push(String(payload.code));
   if (Array.isArray(payload.skipped) && payload.skipped.length) bits.push("skipped " + payload.skipped.join(", "));
   if (payload.skipped_step) bits.push("skipped " + payload.skipped_step);
   if (payload.exit_code != null) bits.push("exit " + payload.exit_code);
@@ -2965,6 +3067,196 @@ function telemetryTone(event) {
   if (payload.outcome === "PASS" || payload.verdict === "PASS" || event.event_type === "job.completed") return "done";
   return "";
 }
+const TRACE_NOISE = new Set(["usage.recorded", "artifact.recorded", "config.snapshot", "run.started", "run.ended", "step.transitioned"]);
+const TRACE_JOB = new Set(["job.created", "job.completed"]);
+const TRACE_OPEN = new Set(["step.entered", "step.completed"]);
+const TRACE_CHILD = new Set(["step.dispatched", "agent.started", "agent.completed", "check.completed", "review.completed", "human.requested", "human.responded", "error.occurred", "step.skipped", "step.interrupted"]);
+const TRACE_TOOLS = 20;
+function activityRuns(job) {
+  const drawer = state.drawer;
+  if (!drawer || drawer.kind === "issue" || drawer.id !== job.id) return [];
+  if (job.project && drawer.project && drawer.project !== job.project) return [];
+  const data = drawer.activity;
+  return data && Array.isArray(data.runs) ? data.runs : [];
+}
+function traceGroup(events) {
+  const jobEvents = [];
+  const spans = [];
+  const byExec = new Map();
+  const lastOpen = new Map();
+  events.forEach((event) => {
+    if (!event || typeof event !== "object") return;
+    const kind = event.event_type;
+    if (TRACE_JOB.has(kind)) { jobEvents.push(event); return; }
+    const step = event.step;
+    if (typeof step !== "string" || !step) { jobEvents.push(event); return; }
+    let span = null;
+    if (typeof event.step_execution_id === "string" && event.step_execution_id) {
+      span = byExec.get(event.step_execution_id) || null;
+      if (!span) {
+        span = { step, events: [], reason: "" };
+        byExec.set(event.step_execution_id, span);
+        spans.push(span);
+      }
+    } else if (TRACE_OPEN.has(kind)) {
+      span = { step, events: [], reason: "" };
+      spans.push(span);
+      lastOpen.set(step, span);
+    } else {
+      span = lastOpen.get(step) || null;
+      if (!span) {
+        span = { step, events: [], reason: "" };
+        spans.push(span);
+        lastOpen.set(step, span);
+      }
+    }
+    span.events.push(event);
+    if (kind === "step.completed") lastOpen.delete(step);
+  });
+  return { jobEvents, spans };
+}
+function traceReasons(spans, history) {
+  const finished = spans.filter((span) => span.events.some((event) => event.event_type === "step.completed"));
+  let cursor = 0;
+  (history || []).forEach((entry) => {
+    if (!entry || typeof entry !== "object") return;
+    while (cursor < finished.length && finished[cursor].step !== entry.step) cursor += 1;
+    if (cursor >= finished.length) return;
+    const reason = typeof entry.reason === "string" ? entry.reason.trim().split("\n")[0].slice(0, 160) : "";
+    if (reason) finished[cursor].reason = reason;
+    cursor += 1;
+  });
+}
+function traceNumber(span, key) {
+  for (const event of span.events) {
+    const value = event[key];
+    if (typeof value === "number") return value;
+  }
+  return null;
+}
+function traceFit(span, run) {
+  if (run.step !== span.step) return null;
+  const spanRound = traceNumber(span, "round");
+  const spanAttempt = traceNumber(span, "attempt");
+  if (spanRound != null && typeof run.round === "number" && spanRound !== run.round) return null;
+  if (spanAttempt != null && typeof run.attempt === "number" && spanAttempt !== run.attempt) return null;
+  let exact = 0;
+  if (spanRound != null && spanRound === run.round) exact += 1;
+  if (spanAttempt != null && spanAttempt === run.attempt) exact += 1;
+  let close = 0;
+  const stamp = span.events.map((event) => time(event.timestamp)).find((value) => value);
+  const started = time(run.started_at);
+  if (stamp && started) close = -Math.abs(started - stamp);
+  return [exact, close];
+}
+function tracePlace(spans, runs) {
+  const placed = spans.map(() => []);
+  (runs || []).forEach((run) => {
+    if (!run || typeof run !== "object") return;
+    let best = -1;
+    let score = null;
+    spans.forEach((span, index) => {
+      const found = traceFit(span, run);
+      if (!found) return;
+      if (!score || found[0] > score[0] || (found[0] === score[0] && found[1] > score[1])) {
+        best = index;
+        score = found;
+      }
+    });
+    if (best >= 0) placed[best].push(run);
+  });
+  return placed;
+}
+function traceFind(span, kind) {
+  return span.events.find((event) => event.event_type === kind) || null;
+}
+function traceHeader(row) {
+  const completed = traceFind(row, "step.completed");
+  const entered = traceFind(row, "step.entered");
+  const source = completed || entered || row.events[0] || {};
+  const payload = source.payload || {};
+  const bits = [];
+  if (typeof source.round === "number") bits.push("round " + source.round);
+  if (typeof source.attempt === "number" && source.attempt > 1) bits.push("attempt " + source.attempt);
+  if (completed && payload.outcome) bits.push(String(payload.outcome) + (payload.to_step ? " → " + payload.to_step : ""));
+  else if (entered) bits.push("open");
+  if (payload.duration_ms != null) bits.push(span(Math.round(Number(payload.duration_ms) / 1000)));
+  if (payload.configured_model || payload.tool) bits.push(String(payload.configured_model || payload.tool));
+  const origin = entered && entered.payload && entered.payload.from_step;
+  if (origin) bits.push("from " + origin);
+  return bits;
+}
+function traceChildText(event) {
+  const payload = event.payload || {};
+  const bits = [event.event_type || "event"];
+  if ((event.event_type === "agent.started" || event.event_type === "agent.completed" || event.event_type === "check.completed") && payload.name) bits.push(String(payload.name));
+  if (payload.reviewer) bits.push(String(payload.reviewer));
+  if (payload.verdict) bits.push(String(payload.verdict));
+  if (payload.outcome && event.event_type !== "agent.started") bits.push(String(payload.outcome));
+  if (event.event_type === "check.completed" && payload.exit_code != null) bits.push("exit " + payload.exit_code);
+  if (payload.who_kind) bits.push(String(payload.who_kind));
+  if (payload.code || payload.reason_code) bits.push(String(payload.code || payload.reason_code));
+  if (event.event_type === "step.dispatched" && Array.isArray(payload.agents)) {
+    const names = payload.agents.map((item) => item && item.name).filter((name) => typeof name === "string");
+    if (names.length) bits.push(names.join(", "));
+  }
+  if (payload.skipped_step) bits.push(String(payload.skipped_step));
+  return bits.join("  ");
+}
+function traceTools(run) {
+  return (run.events || []).filter((event) => event && event.kind !== "text").map((event) => {
+    const name = event.name || event.kind || "tool";
+    const summary = typeof event.summary === "string" ? event.summary.trim().split("\n")[0].slice(0, 120) : "";
+    return summary ? name + "  " + summary : String(name);
+  });
+}
+function traceSpanNode(span, runs) {
+  const head = traceHeader(span);
+  const tone = telemetryTone((traceFind(span, "step.completed") || traceFind(span, "error.occurred") || {}));
+  const children = span.events.filter((event) => TRACE_CHILD.has(event.event_type));
+  const noise = {};
+  span.events.forEach((event) => {
+    if (TRACE_NOISE.has(event.event_type)) noise[event.event_type] = (noise[event.event_type] || 0) + 1;
+  });
+  const noiseText = Object.keys(noise).map((name) => noise[name] + " " + name).join(", ");
+  return el("div", { class: "trace-span" },
+    el("div", { class: "trace-head" },
+      el("span", { class: "step", text: span.step }),
+      head.map((bit) => el("span", { class: "chip" + (tone ? " " + tone : ""), text: bit }))),
+    span.reason ? el("p", { class: "trace-reason", text: span.reason }) : null,
+    ...children.map((event) => el("div", { class: "trace-child", text: traceChildText(event) })),
+    ...runs.map((run) => {
+      const tools = traceTools(run);
+      const waiting = run.status === "running" && !tools.length;
+      const who = run.agent || "agent";
+      return el("div", {},
+        el("div", { class: "trace-agent", text: "agent  " + who + (waiting ? "  waiting" : "") }),
+        ...tools.slice(0, TRACE_TOOLS).map((line) => el("div", { class: "trace-tool", text: line })),
+        tools.length > TRACE_TOOLS ? el("div", { class: "trace-more", text: "+ " + (tools.length - TRACE_TOOLS) + " more actions" }) : null);
+    }),
+    noiseText ? el("div", { class: "trace-more", text: "+ " + noiseText }) : null);
+}
+function traceView(job, data) {
+  const grouped = traceGroup(data.events);
+  traceReasons(grouped.spans, job.history || []);
+  const placed = tracePlace(grouped.spans, activityRuns(job));
+  const created = grouped.jobEvents.find((event) => event.event_type === "job.created");
+  const completed = grouped.jobEvents.find((event) => event.event_type === "job.completed");
+  const process = grouped.jobEvents.filter((event) => TRACE_NOISE.has(event.event_type)).length;
+  return el("div", { class: "trace" },
+    created ? el("p", { class: "trace-job mono", text: "job.created  " + telemetryDetail(created) }) : null,
+    process ? el("p", { class: "trace-note dim", text: "+ " + process + " process events" }) : null,
+    ...grouped.spans.map((span, index) => traceSpanNode(span, placed[index])),
+    completed ? el("p", { class: "trace-job mono", text: "job.completed  " + (telemetryDetail(completed) || (completed.step || "")) }) : null);
+}
+function logSwitch(view) {
+  const on = (state.logView === "events" ? "events" : "trace") === view;
+  return el("button", {
+    type: "button", role: "tab", "aria-selected": String(on), "aria-pressed": on ? "true" : "false",
+    "data-focus": "logview:" + view,
+    onclick: () => { state.logView = view; render(); },
+  }, view === "trace" ? "Trace" : "All events");
+}
 function telemetryPanel(job) {
   const data = state.telemetry && state.telemetry.key === telemetryKey(job) ? state.telemetry : null;
   if (!data || data.events === null) {
@@ -2977,6 +3269,16 @@ function telemetryPanel(job) {
   if (!events.length) {
     return el("div", { class: "panel" }, el("p", { class: "kempty", text: "No telemetry yet. Events appear after create, next, and done." }));
   }
+  const notes = [
+    data.truncated ? el("p", { class: "dim log-note", text: "Showing the latest 400 events." }) : null,
+    data.malformed ? el("p", { class: "dim log-note", text: data.malformed + " unreadable line" + (data.malformed === 1 ? "" : "s") + " skipped." }) : null,
+  ];
+  if (state.logView !== "events") {
+    return el("div", { class: "panel" },
+      el("div", { class: "tabs log-types", role: "tablist", "aria-label": "Log view" }, logSwitch("trace"), logSwitch("events")),
+      ...notes,
+      traceView(job, data));
+  }
   const types = [];
   events.forEach((event) => { if (types.indexOf(event.event_type) < 0) types.push(event.event_type); });
   const chosen = types.indexOf(state.logType) >= 0 ? state.logType : "all";
@@ -2987,10 +3289,9 @@ function telemetryPanel(job) {
     onclick: () => { state.logType = id; render(); },
   }, label);
   return el("div", { class: "panel" },
-    el("div", { class: "tabs log-types", role: "tablist", "aria-label": "Event type" },
-      filter("all", "All"), ...types.map((type) => filter(type, type))),
-    data.truncated ? el("p", { class: "dim log-note", text: "Showing the latest 400 events." }) : null,
-    data.malformed ? el("p", { class: "dim log-note", text: data.malformed + " unreadable line" + (data.malformed === 1 ? "" : "s") + " skipped." }) : null,
+    el("div", { class: "tabs log-types", role: "tablist", "aria-label": "Log view" },
+      logSwitch("trace"), logSwitch("events"), filter("all", "All"), ...types.map((type) => filter(type, type))),
+    ...notes,
     shown.length
       ? el("div", { class: "scroll" }, el("table", { class: "logs-table" },
         el("thead", {}, el("tr", {}, ["Time", "Event", "Step", "Detail"].map((title) => el("th", { scope: "col", text: title })))),
@@ -3018,8 +3319,9 @@ function waitingBox(job) {
       el("p", { text: job.reason || (job.waiting.replies === "tool"
         ? `Step ${job.step} needs a reply in your coding tool. A comment on the ${job.waiting.asked_on === "pr" ? "pull request" : "issue"} does not count.`
         : `Step ${job.step} needs a reply. Type one of these in your coding tool, or comment it on the ${job.waiting.asked_on === "pr" ? "pull request" : "issue"} without the number.`) }),
+      el("p", { class: "approval-note", text: READ_ONLY }),
       commands(job).map((cmd) => el("div", { class: "cmd" }, el("code", { text: cmd }),
-        el("button", { type: "button", text: "Copy", onclick: async (e) => {
+        el("button", { type: "button", class: "primary", text: "Copy", onclick: async (e) => {
           const literal = cmd.replace(/ <[^>]+>$/, " ");
           try { await navigator.clipboard.writeText(literal); e.target.textContent = "Copied"; } catch (_) { e.target.textContent = "Select it"; }
           setTimeout(() => { e.target.textContent = "Copy"; }, 1500);
@@ -3045,15 +3347,15 @@ function jobPage(job) {
         el("div", { class: "jh-meta" }, statusPill(job), el("span", { class: "chip pipechip", title: "pipe", text: job.pipeline || "default" }),
           el("span", { class: "mono dim", text: job.id }),
           link(job.issue_url, "issue " + issueRef(job.issue)), prLinks(job, "PR #"),
-          job.branch ? el("span", { class: "mono dim", title: "branch", text: "⎇ " + job.branch }) : null))),
+          job.branch ? el("span", { class: "mono dim", title: "branch", text: "⎇ " + job.branch }) : null,
+          el("span", { class: "mono dim", text: "round " + (job.round || 0) + (job.attempt > 1 ? " · a" + job.attempt : "") }),
+          job.cost_usd !== null && job.cost_usd !== undefined ? el("span", { class: "mono dim", text: money(job.cost_usd) }) : null,
+          el("span", { class: "mono dim" }, elapsedNode(job)),
+          el("span", { class: "mono dim", text: (job.files || []).length + " files" })))),
     el("div", { class: "kpis" },
       kpi("Step", el("span", { class: "mono", text: job.step || "-" })),
-      kpi("Duration", elapsedNode(job)),
       kpi("Working", el("span", { class: "mono", text: span(times.work) })),
-      kpi("Waiting for people", el("span", { class: "mono", text: span(times.wait) })),
-      kpi("Round", el("span", { class: "mono", text: String(job.round || 0) + (job.attempt > 1 ? " · a" + job.attempt : "") })),
-      kpi("Cost", el("span", { class: "mono", text: job.cost_usd !== null && job.cost_usd !== undefined ? money(job.cost_usd) : "-" })),
-      kpi("Files", el("span", { class: "mono", text: String((job.files || []).length) }))),
+      kpi("Waiting for people", el("span", { class: "mono", text: span(times.wait) }))),
     waitingBox(job),
     el("div", { class: "tabs jobtabs", role: "tablist", "aria-label": "Job view" }, JOB_TABS.map(([id, label]) => jobTabButton(id, label))),
     body,
@@ -3132,7 +3434,7 @@ function configPipelines(project) {
   const mine = jobs().filter((job) => !project || job.project === project.id);
   const tab = state.cfgTab || "dag";
   const head = el("div", { class: "head" },
-    el("div", {}, el("h2", { text: "Pipes" }),
+    el("div", {}, el("h2", { text: "Pipelines" }),
       el("p", { class: "sub" }, list.length + " pipe" + (list.length === 1 ? "" : "s") + " in ",
         el("code", { text: ((info && info.folder) || "factory/pipes") + "/" }),
         info && info.default ? el("span", {}, " · jobs run ", el("code", { text: info.default }), " unless told otherwise") : info && info.ask ? " · no [run].pipe: /mfactory run asks which one" : null)),
@@ -3181,15 +3483,15 @@ function configPipelines(project) {
 }
 function configView() {
   const intro = [
-    el("h1", { text: "Config" }),
+    el("h1", { text: "Settings" }),
     el("p", { class: "sub", text: "The pipes, YAML files in factory/pipes/ with a JSON Schema, and factory/factory.toml merged over the defaults" }),
   ];
   if (!state.workspace) {
-    if (!state.config) return [el("h1", { text: "Config" }), el("p", { class: "sub", text: "Loading..." })];
+    if (!state.config) return [el("h1", { text: "Settings" }), el("p", { class: "sub", text: "Loading…" })];
     return intro.concat([configPipelines(null), el("h2", { class: "block-title", text: "Settings" }), sourceFilters(state.config), el("div", { class: "panel" }, configTable(state.config))]);
   }
   const projects = visibleProjects();
-  if (!projects.length) return intro.concat([el("p", { class: "kempty", text: "no projects yet" })]);
+  if (!projects.length) return intro.concat([el("p", { class: "kempty", text: "No projects yet." })]);
   const allRows = projects.flatMap((project) => project.config || []);
   projects.forEach((project) => {
     if (projects.length > 1) intro.push(el("h2", { class: "block-title", text: project.name || project.id }));
@@ -3306,7 +3608,7 @@ async function refreshPlanner() {
     state.planner = body;
     paintPlannerBadge();
     notifyNew(body);
-    if (changed && (route().view === "planner" || route().view === "board")) render();
+    if (changed && (route().view === "planner" || route().view === "board" || route().view === "overview")) render();
   } catch (error) {}
 }
 function plannerFlag(project, issue) {
@@ -3315,10 +3617,10 @@ function plannerFlag(project, issue) {
   const hits = findings.filter((f) => (f.tickets || []).some((t) => t.ref === ref));
   return hits.length ? el("span", { class: "chip wait planner-flag", title: hits.map((f) => f.id + " " + f.kind).join(", "), text: hits.map((f) => f.id).join(" ") }) : null;
 }
-function copyButton(command) {
-  return el("button", { class: "copy", type: "button", onclick: () => {
+function copyButton(command, primary) {
+  return el("button", { class: "copy" + (primary ? " primary" : ""), type: "button", onclick: () => {
     try { navigator.clipboard.writeText(command); } catch (error) {}
-  }, text: "copy" });
+  }, text: primary ? "Copy" : "copy" });
 }
 function toggleNotify(event) {
   state.plannerNotify = event.target.checked;
@@ -3437,6 +3739,25 @@ function paintSide() {
   need.hidden = waiting === 0;
   need.textContent = String(waiting);
 }
+function paintSearch() {
+  const input = document.getElementById("search");
+  if (!input) return;
+  const view = route().view;
+  const text = view === "config" ? "Filter settings" : view === "pipeline" ? "Filter pipelines" : "Filter";
+  if (input.placeholder !== text) input.placeholder = text;
+}
+function loadingSkeleton() {
+  const block = (cls) => el("div", { class: "skel " + cls });
+  return [el("div", { class: "skeleton", "aria-busy": "true", "aria-label": "Loading" },
+    block("skel-title"),
+    el("div", { class: "hub-kpis" }, block("skel-kpi"), block("skel-kpi"), block("skel-kpi"), block("skel-kpi")),
+    el("div", { class: "hub-mid" }, block("skel-panel"), block("skel-panel")))];
+}
+function footLine(view) {
+  if (view !== "board" && view !== "overview") return "";
+  const totals = boardTotals(jobs());
+  return totals.running + " running · " + money(totals.cost);
+}
 function render() {
   normalizeSelection();
   renderFilters();
@@ -3448,6 +3769,7 @@ function render() {
     if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   paintLive();
+  paintSearch();
   const target = document.getElementById("view");
   const active = document.activeElement;
   const inside = !!(active && target.contains(active));
@@ -3460,24 +3782,19 @@ function render() {
   let content;
   const ready = state.workspace ? !state.error || state.projects.length : !!(state.index && state.graph);
   if (!ready) {
-    content = [el("h1", { text: "factory" }), el("div", { class: "notice" }, state.error
-      ? el("span", {}, "The dashboard's data could not be loaded: ", el("code", { text: state.error }), ". Start it with ", el("code", { text: "mfactory start dashboard" }), ".")
-      : "Loading...")];
-    document.getElementById("foot-left").textContent = FOOT_NOTE;
+    content = state.error
+      ? [el("h1", { text: "factory" }), el("div", { class: "notice" },
+        el("span", {}, "The dashboard's data could not be loaded: ", el("code", { text: state.error }), ". Start it with ", el("code", { text: "mfactory start dashboard" }), "."))]
+      : loadingSkeleton();
+    document.getElementById("foot-left").textContent = "";
     document.getElementById("foot-right").textContent = "";
   } else if (state.workspace) {
-    const totals = boardTotals(jobs());
-    document.getElementById("foot-left").textContent = view === "board" || view === "overview"
-      ? totals.running + " running · " + money(totals.cost) + " · " + FOOT_NOTE
-      : FOOT_NOTE;
+    document.getElementById("foot-left").textContent = footLine(view);
     document.getElementById("foot-right").textContent = workspaceFoot();
     document.title = "factory · " + workspaceTitle();
     content = view === "pipeline" ? pipeline() : view === "jobs" ? jobsView(id, project) : view === "overview" ? overview() : view === "config" ? configView() : view === "planner" ? plannerView() : board();
   } else {
-    const totals = boardTotals(jobs());
-    document.getElementById("foot-left").textContent = view === "board" || view === "overview"
-      ? totals.running + " running · " + money(totals.cost) + " · " + FOOT_NOTE
-      : FOOT_NOTE;
+    document.getElementById("foot-left").textContent = footLine(view);
     document.getElementById("foot-right").textContent = `factory ${state.index.version} · ${state.index.tools.join(", ")}`;
     document.title = `factory · ${state.index.repo}`;
     content = view === "pipeline" ? pipeline() : view === "jobs" ? jobsView(id, project) : view === "overview" ? overview() : view === "config" ? configView() : view === "planner" ? plannerView() : board();
@@ -3516,10 +3833,11 @@ function refetchDrawer() {
   if (open && state.drawer.path) fetchDrawer(open, state.drawer.path);
 }
 async function refreshNow() {
+  if (route().view !== "board") return;
   const seq = (state.nowSeq = (state.nowSeq || 0) + 1);
   let list = [];
   try {
-    list = jobs();
+    list = activityTargets(jobs().filter(matches));
   } catch (error) {
     return;
   }
@@ -3712,9 +4030,11 @@ document.getElementById("side-toggle").addEventListener("click", () => {
 });
 const search = document.getElementById("search");
 if (/Mac|iPhone|iPad/.test(navigator.platform)) document.getElementById("hotkey").textContent = "⌘ K";
+let searchTimer = 0;
 search.addEventListener("input", () => {
   state.query = search.value;
-  if (route().view === "pipeline") location.hash = "#/jobs"; else render();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(render, 150);
 });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); search.focus(); search.select(); }
@@ -3727,7 +4047,9 @@ window.addEventListener("hashchange", () => {
   if (state.jiraPicker && route().view !== "board") { state.jiraPicker = null; renderPicker(); }
   render();
   refreshFeeds(false);
+  if (route().view === "board") refreshNow();
 });
+if (typeof matchMedia !== "undefined") matchMedia("(max-width: 700px)").addEventListener("change", () => render());
 render();
 refresh();
 setInterval(refresh, REFRESH_MS);

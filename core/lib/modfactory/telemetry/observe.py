@@ -239,11 +239,18 @@ class Observer:
                 {"outcome": outcome, "has_text": None}, step=step, config_hash=config_hash, entered_at=entered,
             )
         elif kind in {"agent", "verify"}:
+            agent_name: str | None = _agent_key(factory, job, step, str(kind))
+            agent_id: str | None = (
+                _agent_execution_id(job_id, step, entered, agent_name, 0) if agent_name else None
+            )
+            finished: dict[str, Any] = dict(
+                _model(factory, job, step or ""), outcome=outcome, role=_role(factory, job, step), name=agent_name,
+            )
             self._emit(
                 "agent.completed", job, f"agent.completed|{job_id}|{index}|{step}",
-                dict(_model(factory, job, step or ""), outcome=outcome, role=_role(factory, job, step)),
+                finished,
                 step=step, attempt=attempt, round_number=round_number, config_hash=config_hash, entered_at=entered,
-                source="adapter",
+                source="adapter", agent=agent_id,
             )
 
     def _created(self, factory: Any, job: dict[str, Any], config_hash: str | None) -> None:
@@ -264,6 +271,7 @@ class Observer:
         entered: str | None = _text(job.get("entered_at"))
         payload: dict[str, Any] = dict(_model(factory, job, step), pipeline=_text(job.get("pipeline")))
         payload["role"] = _role(factory, job, step)
+        payload["from_step"] = _from_step(job, step)
         self._emit(
             "step.entered", job, f"step.entered|{job['id']}|{step}|{entered}", payload,
             step=step, attempt=_whole(job.get("attempt")), round_number=_whole(job.get("round")),
@@ -337,7 +345,7 @@ class Observer:
         for index, name in enumerate(agents):
             listed.append({
                 "name": name,
-                "agent_execution_id": stable_id(f"agent|{job['id']}|{step}|{entered}|{name}|{index}"),
+                "agent_execution_id": _agent_execution_id(str(job["id"]), step, entered, name, index),
             })
         run_id: str | None = self._runs.get(str(job["id"]))
         agent: str | None = listed[0]["agent_execution_id"] if len(listed) == 1 else None
@@ -349,6 +357,23 @@ class Observer:
             step=step, attempt=_whole(job.get("attempt")), round_number=_whole(job.get("round")),
             entered_at=entered, agent=agent, run_id=run_id,
         )
+        for index, item in enumerate(listed):
+            started: dict[str, Any] = dict(
+                _model(factory, job, step or ""),
+                name=item["name"],
+                outcome=None,
+                role=_role(factory, job, step),
+                duration_ms=None,
+                duration_kind=None,
+                duration_interval=None,
+            )
+            self._emit(
+                "agent.started", job,
+                f"agent.started|{job['id']}|{step}|{entered}|{item['name']}|{index}",
+                started,
+                step=step, attempt=_whole(job.get("attempt")), round_number=_whole(job.get("round")),
+                entered_at=entered, agent=item["agent_execution_id"], run_id=run_id, source="adapter",
+            )
 
     def _check(self, factory: Any, job: dict[str, Any], verdict: Any) -> None:
         name: str = verdict.name if isinstance(getattr(verdict, "name", None), str) else "checks"
@@ -541,6 +566,36 @@ def _duration(start: str | None, end: str | None) -> dict[str, Any]:
     if millis < 0:
         return {"duration_ms": None, "duration_kind": None, "duration_interval": None}
     return {"duration_ms": millis, "duration_kind": "wall_clock", "duration_interval": "dispatch_to_completion"}
+
+
+def _agent_execution_id(job_id: str, step: str | None, entered: str | None, name: str, index: int) -> str:
+    """Same id at dispatch and at completion for one agent of one step entry."""
+    return stable_id(f"agent|{job_id}|{step}|{entered}|{name}|{index}")
+
+
+def _from_step(job: dict[str, Any], step: str | None) -> str | None:
+    """The step whose edge landed on `step`, when history records it."""
+    history: object = job.get("history")
+    if not isinstance(history, list) or step is None:
+        return None
+    for entry in reversed(history):
+        if isinstance(entry, dict) and _text(entry.get("to")) == step:
+            return _text(entry.get("step"))
+    return None
+
+
+def _agent_key(factory: Any, job: dict[str, Any], step: str | None, kind: str) -> str | None:
+    """The agent name `next` prints for a single agent or verify step."""
+    if step is None or kind not in {"agent", "verify"}:
+        return None
+    try:
+        pipe: Any = factory.cfg.pipeline_of(job)
+        intake: object = job.get("intake")
+        risk: str | None = _text(intake.get("risk")) if isinstance(intake, dict) else None
+        found: object = pipe.agent_name(step, risk) if kind == "agent" else pipe.agent_name(step)
+    except (KeyError, TypeError, ValueError, FactoryError, AttributeError):
+        return None
+    return found if isinstance(found, str) else None
 
 
 def _reason_kind(step_type: object, outcome: str | None) -> str | None:
