@@ -245,7 +245,11 @@ def parser() -> argparse.ArgumentParser:
     plan_apply.add_argument(
         "--refs", required=True, help='{"<ref>": {"project": <path>, "key": <key>, "url": <url>}} per ref it names')
 
-    sub.add_parser("checks", help="run [checks].commands in the current directory")
+    checks_parser: argparse.ArgumentParser = sub.add_parser(
+        "checks", help="run [checks].commands in the current directory, or in DIR with -C")
+    checks_parser.add_argument(
+        "-C", "--directory", metavar="DIR", default=None,
+        help="run in DIR instead of the current directory, so an agent need not `cd` first")
     telemetry: argparse.ArgumentParser = sub.add_parser(
         "telemetry", help="local execution records: status, export, validate, prune")
     telemetry_sub: argparse._SubParsersAction[argparse.ArgumentParser] = telemetry.add_subparsers(

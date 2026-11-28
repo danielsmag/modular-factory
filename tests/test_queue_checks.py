@@ -262,3 +262,16 @@ def test_workspace_queue_reports_a_tracker_that_could_not_be_read(tmp_path):
     rows, _, errors = collect_queue([Project(repo)], lambda project: "app", None)
     assert rows == []
     assert errors == ["app: Jira: could not reach Jira at https://acme.atlassian.net"]
+
+
+def test_factory_checks_dash_c_runs_them_in_that_directory(world, tmp_path):
+    """The checks come from the project you stand in and run where -C says: an agent's worktree, with no `cd`."""
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "FAIL").write_text("x")
+    res = world.cli("checks", "-C", tree)                      # cwd is the repo, which has no FAIL file
+    assert res.returncode == 1 and "checks: FAIL" in res.stdout
+    (tree / "FAIL").unlink()
+    assert world.cli("checks", "-C", tree).stdout.endswith("checks: PASS in 0s\n")
+    res = world.cli("checks", "-C", tmp_path / "missing")
+    assert res.returncode != 0 and "no such directory" in res.stderr

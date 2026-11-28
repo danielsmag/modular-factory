@@ -158,11 +158,21 @@ def hook(cfg, store):
     return 0
 
 
-def run_here(cfg):
-    """`factory checks`: run the project's checks in the current directory."""
+def run_here(cfg, directory=None):
+    """`factory checks`: run the project's checks in the current directory, or in `directory` (`-C`).
+
+    `-C` exists so an agent can run the checks in its worktree without `cd`: an unattended Claude Code run
+    refuses `cd <dir> && ...` when a version-control command follows, and the path of this script is not on
+    its allowlist when it comes after a `cd`.
+    """
     if not cfg["checks"]["commands"]:
         raise Refused("[checks].commands in factory.toml is empty")
-    code, log, seconds = run_commands(cfg["checks"]["commands"], os.getcwd(), command_env(cfg),
+    where = os.getcwd()
+    if directory:
+        if not os.path.isdir(directory):
+            raise Refused(f"-C {directory}: no such directory")
+        where = os.path.abspath(directory)
+    code, log, seconds = run_commands(cfg["checks"]["commands"], where, command_env(cfg),
                                       timeout_minutes=cfg["checks"]["timeout_minutes"])
     print(log, end="")
     print(f"checks: {'PASS' if code == 0 else 'FAIL'} in {seconds}s")
