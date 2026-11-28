@@ -1,5 +1,6 @@
 """The command line, and installing, checking and upgrading the factory in a project."""
 
+import argparse
 import json
 import os
 import re
@@ -14,7 +15,13 @@ from pathlib import Path
 import pytest
 from conftest import ROOT, git
 from modfactory import config, install, pipelines
-from modfactory.cli.maintain import _changelog_note, status_all, tool_upgrade_command, upgrade_everything
+from modfactory.cli.maintain import (
+    _changelog_note,
+    _upgrade_tool,
+    status_all,
+    tool_upgrade_command,
+    upgrade_everything,
+)
 from modfactory.util import dashboard_page
 from modfactory.workspace.service import DashboardServer, one_handler
 
@@ -811,6 +818,95 @@ def test_install_sh_global_links_a_command_that_can_install(bare, tmp_path):
                                cwd=bare.repo, capture_output=True, text=True)
     assert installed.returncode == 0, installed.stderr
     assert 'enabled = ["cursor"]' in bare.config_file.read_text()
+
+
+def _pretend_package_install(monkeypatch: pytest.MonkeyPatch, code: int = 0) -> list[list[str]]:
+    """Make this process look like the PyPI install, and record the uv command instead of running it."""
+    calls: list[list[str]] = []
+
+    def fake_run(command: list[str], check: bool = False) -> subprocess.CompletedProcess[str]:
+        calls.append(command)
+        return subprocess.CompletedProcess(command, code)
+
+    def which(name: str) -> str | None:
+        return "/usr/bin/uv" if name == "uv" else None
+
+    monkeypatch.setattr("modfactory.cli.maintain.running_distribution", lambda: Path("/tmp/share/modular-factory"))
+    monkeypatch.setattr("modfactory.cli.maintain.shutil.which", which)
+    monkeypatch.setattr("modfactory.cli.maintain.subprocess.run", fake_run)
+    return calls
+
+
+def test_package_upgrade_restarts_a_running_dashboard(monkeypatch: pytest.MonkeyPatch) -> None:
+    home: Path = _global_home()
+    child: subprocess.Popen[bytes] = _sleeper()
+    url: str = "http://127.0.0.1:5999/?project=demo"
+    started: list[argparse.Namespace] = []
+
+    def fake_start(args: argparse.Namespace) -> int:
+        started.append(args)
+        return 0
+
+    try:
+        _user_files(home, child.pid, url)
+        calls: list[list[str]] = _pretend_package_install(monkeypatch)
+        monkeypatch.setattr("modfactory.workspace.service.start_dashboard", fake_start)
+        lines: list[str] = []
+        code: int = _upgrade_tool("latest", lines.append, dry_run=False)
+        assert code == 0, "\n".join(lines)
+        assert calls == [["uv", "tool", "upgrade", "modular-factory"]]
+        assert child.poll() is not None
+        assert len(started) == 1
+        assert started[0].port == 5999
+        assert started[0].no_open is True
+        assert f"ok    dashboard restarted at {url}. Reload the tab." in lines
+        assert RESTART_NOTE not in "\n".join(lines)
+    finally:
+        if child.poll() is None:
+            child.kill()
+
+
+def test_package_upgrade_dry_run_leaves_the_dashboard(monkeypatch: pytest.MonkeyPatch) -> None:
+    home: Path = _global_home()
+    child: subprocess.Popen[bytes] = _sleeper()
+    url: str = "http://127.0.0.1:5999/"
+    try:
+        _user_files(home, child.pid, url)
+        calls: list[list[str]] = _pretend_package_install(monkeypatch)
+        lines: list[str] = []
+        code: int = _upgrade_tool("latest", lines.append, dry_run=True)
+        assert code == 0, "\n".join(lines)
+        assert calls == []
+        assert child.poll() is None
+        assert "would  uv tool upgrade modular-factory" in lines
+        assert f"would  restart dashboard at {url}" in lines
+    finally:
+        child.kill()
+
+
+def test_package_upgrade_keeps_the_dashboard_when_the_tool_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    home: Path = _global_home()
+    child: subprocess.Popen[bytes] = _sleeper()
+    started: list[argparse.Namespace] = []
+
+    def fake_start(args: argparse.Namespace) -> int:
+        started.append(args)
+        return 0
+
+    try:
+        _user_files(home, child.pid)
+        _pretend_package_install(monkeypatch, code=1)
+        monkeypatch.setattr("modfactory.workspace.service.start_dashboard", fake_start)
+        lines: list[str] = []
+        code: int = _upgrade_tool("latest", lines.append, dry_run=False)
+        assert code == 1
+        assert child.poll() is None
+        assert started == []
+        assert RESTART_NOTE not in "\n".join(lines)
+        assert not any("restarted" in line for line in lines)
+    finally:
+        if child.poll() is None:
+            child.kill()
 
 
 def test_package_upgrade_command_is_uv_or_pipx(monkeypatch: pytest.MonkeyPatch) -> None:

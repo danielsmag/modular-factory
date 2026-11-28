@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -117,8 +118,42 @@ def tool_upgrade_command(ref: str) -> list[str] | None:
     return ["pipx", "install", "--force", f"{PACKAGE}=={pinned}"]
 
 
+def _restart_dashboard(say: Callable[[str], None], *, dry_run: bool) -> int:
+    """Restart a live dashboard so the new process loads the code just installed.
+
+    Same port, and no new browser tab. The open tab still has the old page until it reloads.
+    A dry run prints the step and leaves the process alone. Returns 0 when nothing is running.
+    """
+    current: workspace_http.RunningDashboard | None = workspace_http.running()
+    if current is None:
+        return 0
+    if dry_run:
+        say(f"would  restart dashboard at {current.url}")
+        return 0
+    port: int = current.port
+    url: str = current.url
+    stopped: int = workspace_http.stop_dashboard()
+    if stopped != 0:
+        return stopped
+    args: argparse.Namespace = argparse.Namespace(port=port, no_open=True)
+    try:
+        code: int = workspace_http.start_dashboard(args)
+    except Refused as error:
+        say(f"FAIL  dashboard did not restart: {error}")
+        return 1
+    if code != 0:
+        say("FAIL  dashboard did not restart")
+        return code
+    say(f"ok    dashboard restarted at {url}. Reload the tab.")
+    return 0
+
+
 def _upgrade_tool(ref: str, say: Callable[[str], None], *, dry_run: bool) -> int:
-    """Upgrade the global package with uv or pipx. A dry run prints the command."""
+    """Upgrade the global package with uv or pipx, then restart a live dashboard.
+
+    The dashboard is a separate process. It keeps the modules and page it loaded at start, so
+    replacing the package on disk does not change it until that process starts again.
+    """
     command: list[str] | None = tool_upgrade_command(ref)
     if command is None:
         say("note  this is the package install, and uv or pipx is not on PATH.")
@@ -126,20 +161,14 @@ def _upgrade_tool(ref: str, say: Callable[[str], None], *, dry_run: bool) -> int
     shown: str = " ".join(command)
     if dry_run:
         say(f"would  {shown}")
-        return 0
+        return _restart_dashboard(say, dry_run=True)
     say(shown)
     result: subprocess.CompletedProcess[str] = subprocess.run(command, check=False)
     if result.returncode != 0:
         say(f"FAIL  {shown}")
         return result.returncode
     say(f"ok    {shown}")
-    dashboard: workspace_http.RunningDashboard | None = workspace_http.running()
-    if dashboard is not None:
-        say(
-            f"note  dashboard at {dashboard.url} still runs the old version. "
-            "Restart it: mfactory stop dashboard && mfactory start dashboard"
-        )
-    return 0
+    return _restart_dashboard(say, dry_run=False)
 
 
 def latest_release() -> str | None:
@@ -586,15 +615,12 @@ def _run_upgrade(targets: list[Target], root: Path, dry_run: bool, say: Callable
     failed: int = 0
     upgraded_projects: list[Target] = []
     schema_targets: list[Target] = []
-    dashboard: workspace_http.RunningDashboard | None = None
     for target in targets:
         outcome: Literal["upgraded", "repaired", "current", "schema", "failed"] = _apply(target, root, say)
         if outcome == "upgraded":
             upgraded += 1
             if target.kind == "project":
                 upgraded_projects.append(target)
-            else:
-                dashboard = workspace_http.running(target.path / workspace_http.STATE_NAME)
         elif outcome == "repaired":
             repaired += 1
             upgraded_projects.append(target)
@@ -617,11 +643,6 @@ def _run_upgrade(targets: list[Target], root: Path, dry_run: bool, say: Callable
             if note:
                 say(note)
             noted = True
-    if dashboard is not None:
-        say(
-            f"note  dashboard at {dashboard.url} still runs the old version. "
-            "Restart it: mfactory stop dashboard && mfactory start dashboard"
-        )
     return 1 if failed or skipped else 0
 
 
@@ -695,8 +716,9 @@ def upgrade_everything(
 ) -> int:
     """Upgrade the global command, every project in the workspace, and this checkout when it is not listed.
 
-    A package install upgrades itself with uv or pipx, then copies that tree into each project.
-    A copied ``~/.mfactory`` is left in place. One failure does not stop the others.
+    A package install upgrades itself with uv or pipx, restarts a running dashboard on the same
+    port, then copies that tree into each project. A copied ``~/.mfactory`` is left in place.
+    One failure does not stop the others.
     """
     home: Path | None = global_install()
     copied: Path | None = legacy_global()

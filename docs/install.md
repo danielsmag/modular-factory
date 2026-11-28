@@ -358,9 +358,9 @@ The copy takes its item list from the release it installs, not from the CLI that
 
 `workspace.toml`, `dashboard.json`, `dashboard.log` and `plan-usage.json` stay in
 `~/.mfactory`. A copied install from an older `install.sh --global` is left in place, and
-upgrade prints `uv tool install modular-factory`. A dashboard left running is still on the
-old code, and a package upgrade ends with `mfactory stop dashboard && mfactory start dashboard`
-to restart it.
+upgrade prints `uv tool install modular-factory`. A package upgrade restarts a running
+dashboard on the same port, because that process keeps the page it loaded at start.
+Reload the open tab. The restart does not open a new browser window.
 
 A project whose `schema` differs from the release is skipped. The others still upgrade.
 The summary points to that version's [release notes](https://github.com/danielsmag/modular-factory/releases) and tells you to set
