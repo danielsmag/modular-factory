@@ -55,9 +55,15 @@ jobs:
       id-token: write
       contents: read
     steps:
+      # One run can publish several versions, so inputs.version may be
+      # "v0.41.0 v0.41.1". Build the newest, which is the last one listed.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.version }}
+          fetch-depth: 0
+      - name: Check out the newest tag
+        env:
+          VERSIONS: ${{ inputs.version }}
+        run: git checkout "${VERSIONS##* }"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
