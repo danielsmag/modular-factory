@@ -5,6 +5,7 @@ It runs through the real script with Python standing in for the agents, like the
 suite. It is not a recorded run in a real tool; docs/design.md lists that as untested.
 """
 
+import shutil
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -60,16 +61,30 @@ def test_a_real_retry_is_a_distinct_step_execution(world: World, ticking: None) 
     assert any(row["event_type"] == "error.occurred" for row in rows)
 
 
-@pytest.mark.xfail(strict=True, reason=(
-    "step.entered keys on job|step|entered_at, which has one-second resolution, so a step entered "
-    "twice within a second shares its occurrence_key and step_execution_id and the retry is dropped. "
-    "Not reachable with a real agent step; see docs/telemetry.md 'Known limits'. Fixing it changes "
-    "event identity for in-flight jobs, so it needs its own decision."))
 def test_a_retry_within_one_second_is_still_distinct(world: World) -> None:
+    """No clock patch: the whole retry happens inside one second, so only `entry_seq` tells the entries apart."""
     job: str = world.start(until="build")
     fail_gate(world, job)
-    builds = [r for r in events(world, job) if r["event_type"] == "step.entered" and r["step"] == "build"]
+    rows = events(world, job)
+    assert_no_duplicates(rows)
+    builds = [r for r in rows if r["event_type"] == "step.entered" and r["step"] == "build"]
     assert [row["attempt"] for row in builds] == [1, 2]
+    assert len({row["step_execution_id"] for row in builds}) == 2
+
+
+def test_a_job_from_before_entry_seq_keeps_its_time_only_identity(world: World, ticking: None) -> None:
+    job: str = world.start(until="build")
+    data = world.job(job)
+    data.pop("entry_seq", None)
+    for entry in data["history"]:
+        entry.pop("entered_seq", None)
+    world.factory().store.save(data)
+    shutil.rmtree(world.dir(job) / "telemetry")
+
+    world._factory = None
+    world.next(job)  # rebuilds from history, as it would for a job that was in flight at upgrade
+    keys = [str(row["occurrence_key"]) for row in events(world, job) if row["event_type"] == "step.entered"]
+    assert keys and not any("#" in key for key in keys)
 
 
 def test_a_fresh_process_repeating_a_command_adds_no_duplicates(world: World, ticking: None) -> None:

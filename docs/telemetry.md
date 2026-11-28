@@ -125,13 +125,13 @@ These are documented, not fixed. Do not fill them with invented values.
 - `agent.started` is not emitted, `resolved_model` on step events is null,
   `adapter_version` is null, Codex has no usage interface, and skill and rule
   files outside the repository are not hashed (all described above).
-- **Sub-second re-entry.** `step.entered` and `step_execution_id` are keyed on
-  `job|step|entered_at`, and `entered_at` has one-second resolution. A step
-  entered twice within one second shares both, and the second entry is dropped
-  as a repeat. A real agent step cannot do this. `tests/telemetry/test_retry_resume.py`
-  pins it as a strict `xfail`; remove the marker when the key changes. Changing
-  the key alters event identity for jobs in flight at upgrade, so it is a
-  separate decision ([ADR 0003](adr/0003-stable-identities.md)).
+- **Jobs from before `entry_seq`.** Each entry to a step is numbered in
+  `job.json` (`entry_seq`, and `entered_seq` on the history entry), and that
+  number is part of `step.entered`, `step_execution_id` and the other per-entry
+  identifiers, so a step entered twice within one second stays distinct. A job
+  that was in flight when this was added has no number and keeps its old,
+  time-only identifiers; a step it enters twice within one second is still
+  recorded once ([ADR 0003](adr/0003-stable-identities.md)).
 - **Each command is a run.** A fresh process records its own `run.started` and
   `run.ended`, and `next` records `step.dispatched` again for a step that is
   still pending. These are new events, not duplicates. History events are not

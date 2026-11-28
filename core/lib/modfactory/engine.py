@@ -110,6 +110,9 @@ class Factory(Humans, Cards, Scripted, Queue):
         target, skipped = graph.resolve(self._pipe(job).steps, target)
         held = bool(job["step"]) and self.store.holds_slot(job)
         job["step"], job["entered_at"], job["waiting"] = target, now(), None
+        # Numbers every entry to a step, so two entries within one second stay distinct. The history
+        # entry appended after this call has index len(history), so this entry is the next one.
+        job["entry_seq"] = len(job["history"]) + 1
         self._place(job, target)
         if target in graph.END_STATES:
             self._finish(job, target)
@@ -277,8 +280,8 @@ class Factory(Humans, Cards, Scripted, Queue):
         if target == escalate:
             job["escalated_from"] = name
         job["reason"] = limit_reason or reason
-        entry = {"step": name, "outcome": outcome, "entered_at": job["entered_at"], "at": now(),
-                 "reason": job["reason"]}
+        entry = {"step": name, "outcome": outcome, "entered_at": job["entered_at"], "entered_seq": job.get("entry_seq"),
+                 "at": now(), "reason": job["reason"]}
         landed, skipped = self._enter(job, target)
         job["history"].append(entry | {"to": landed, "skipped": skipped})
         self._update_cost(job)
@@ -813,6 +816,7 @@ class Factory(Humans, Cards, Scripted, Queue):
         if step is not None:
             self._leave(job, old, step)
         entry: dict[str, Any] = {"step": old, "outcome": "CLOSED-BY-HAND", "entered_at": job["entered_at"],
+                                 "entered_seq": job.get("entry_seq"),
                                  "at": now(), "reason": reason}
         job["reason"] = entry["reason"]
         landed, skipped = self._enter(job, "done")
@@ -958,6 +962,7 @@ class Factory(Humans, Cards, Scripted, Queue):
         if note:
             job["handoff"].append(f"A person moved this job to {target}: {note}")
         entry: dict[str, Any] = {"step": old, "outcome": "MOVED-BY-HAND", "entered_at": job["entered_at"],
+                                 "entered_seq": job.get("entry_seq"),
                                  "at": now(), "reason": reason}
         job["reason"] = reason
         landed, skipped = self._enter(job, target)

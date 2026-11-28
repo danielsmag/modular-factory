@@ -100,7 +100,7 @@ class Queue:
             "id": job_id, "number": n, "issue": key, "tracker": self.tracker.of(key).kind, "title": issue["title"],
             "issue_url": issue["url"], "author": issue["author"]["login"], **named,
             "pipeline": chosen,
-            "step": None, "entered_at": None, "running_since": None, "running_order": None,
+            "step": None, "entered_at": None, "entry_seq": None, "running_since": None, "running_order": None,
             "round": 0, "attempt": 0, "gate_failed": False, "taken": {}, "handoff": [],
             "branch": branch,
             "worktree": str(self.cfg.repo / self.cfg["paths"]["worktrees"] / job_id),
