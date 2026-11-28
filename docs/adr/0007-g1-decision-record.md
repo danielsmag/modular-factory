@@ -42,7 +42,7 @@ The skeleton's own acceptance is not complete. Still unshown:
 - A run cancelled mid-way leaves no unreported side effect. A half-finished step is a known
   hazard: the merge step can succeed on GitHub and fail to record it (ADR 0004).
 - Two issues merging at once, and two developers rather than one.
-- A resumed job whose worktree is gone: `mfactory done` crashed on it in the #7 run (an agent re-ran build to recover). Reproduce and fix in Core.
+- A resumed job whose worktree is gone: `mfactory done` crashed on it in the #7 run. Fixed in Core (`next` and `done` now recreate it) with tests; not yet re-verified on Actions, because the sandbox still runs the older runtime.
 - The builder was refused `mfactory checks` in three runs although the allowlist covers `mfactory`; likely a compound command form. Find the cause.
 - A recorded real-tool end-to-end test in the repo (the CI run produced a transcript, not a test).
 - Headless behaviour on any adapter other than Claude Code.

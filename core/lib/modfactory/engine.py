@@ -210,6 +210,22 @@ class Factory(Humans, Cards, Scripted, Queue):
         run(["git", "worktree", "add", "--detach", path, f"origin/{self.cfg.base}"], cwd=repo)
         return run(["git", "rev-parse", "HEAD"], cwd=path).stdout.strip()
 
+    def _resume_worktree(self, job):
+        """Give a job picked up on a new checkout its worktree back. Job state can travel, a worktree cannot.
+
+        Entering a step creates the worktree, so a job restored in the middle of a step never gets one and the
+        next `git` call in its folder raises. The work is on origin, which `_ensure_worktree` continues from.
+        """
+        name = job.get("step")
+        step = self._pipe(job).steps.get(name) if name else None
+        if step is None or name in graph.END_STATES or not job.get("worktree"):
+            return
+        kind, role = step["type"], self._pipe(job).role(name)
+        if kind in ("human", "verify") or (kind == "agent" and role in ("intake", "post-debug")):
+            return
+        if not Path(job["worktree"]).exists():
+            self._ensure_worktree(job)
+
     def _ensure_worktree(self, job):
         path = Path(job["worktree"])
         if path.exists():
@@ -477,6 +493,7 @@ class Factory(Humans, Cards, Scripted, Queue):
         """Say what the orchestrator must do for this job now, running script steps on the way."""
         job = self.store.open(ref)
         with self.observer.session(self, job):
+            self._resume_worktree(job)
             self._drive(job)
 
     def _drive(self, job):
@@ -584,6 +601,7 @@ class Factory(Humans, Cards, Scripted, Queue):
         """Read the outcome of the step an agent just finished and follow its edge."""
         job = self.store.open(ref)
         with self.observer.session(self, job):
+            self._resume_worktree(job)
             self._done_open(job, reply)
 
     def _done_open(self, job, reply):
