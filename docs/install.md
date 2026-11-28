@@ -286,6 +286,8 @@ mfactory dashboard
 
 `start dashboard` serves the page in the background and returns. `stop` ends that process. `dashboard` serves the same page in the foreground until Ctrl C.
 
+The page opens on Overview. A sidebar lists Overview, Jobs, Pipelines, Trackers, Planner, and Settings. The chevron in the header closes that sidebar to icons. The header says Online while the page can reach the server, Stale when a refresh fails and the last data is still shown, and Offline when nothing has loaded.
+
 The page comes with the global install (`uv tool install modular-factory`), so there is one dashboard per machine and no copy in `.factory/`. `.factory/bin/mfactory dashboard`, `start` and `stop` hand off to the global `mfactory`. Without a global install they say to run `uv tool install modular-factory`.
 
 ## Several projects

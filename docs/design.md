@@ -327,12 +327,13 @@ Intake reads an issue nobody has reviewed. Each tool can limit what it may do.
   shape they have. The global reader fills fields an older factory did not
   write and shows a note to upgrade that project. Files from a newer factory
   are not shown; the note says to upgrade the global CLI.
-- **Overview is the job table.** Running slots, a running total of merged jobs
-  with a steady-pace line, and cost or time by step. With Claude Code on a
-  plan, cost by step can show plan usage instead of API-equivalent dollars,
-  and cards show the Session and Weekly limits. Not jobs per day: with a
-  few merges a week, a per-day chart is mostly zeros. The board's factory block
-  stays jobs by step, with a Now panel of the agents still on the current step.
+- **Overview is the home page.** Running, waiting, failed, and open pull
+  requests, then the jobs that are not finished, the person a job is waiting
+  on and the command that answers it, the default pipe with a count on each
+  step, the trackers, and runtime. With Claude Code on a plan, runtime can
+  show the Session and Weekly limits. The board stays under Trackers: jobs
+  by step, with a Now panel of the agents still on the current step. A
+  sidebar lists the views and collapses to icons.
 - **The board shows Jira and GitHub too.** Above the factory's jobs, a Jira
   block draws the boards a person picks, several stacked rather than merged,
   because boards have different workflows and a merged column would hide where

@@ -27,11 +27,20 @@ const PAGES = [
     blurb: "Claude Code, Cursor, and Codex. Same prompts, different agent files.",
     heads: [["Where each tool writes", "where-each-tool-writes"], ["Intake", "intake"], ["Models and effort", "models-and-effort"], ["One skill, or two", "one-skill-or-two"]] },
   { id: "workspace", group: "Guides", file: "workspace.html", title: "Workspace and dashboard",
-    blurb: "One read-only board for several projects, and the cap on how many jobs start.",
+    blurb: "A read-only local overview for several projects, and the cap on how many jobs start.",
     heads: [["Dashboard", "dashboard"], ["Planner", "planner"], ["Add a project", "add-a-project"], ["One board", "one-board"], ["Concurrency", "concurrency"]] },
   { id: "configuration", group: "Reference", file: "configuration.html", title: "Configuration",
-    blurb: "Every key in factory/factory.toml and in a pipe file, including checks, reviewers, models, skills, the planner, and telemetry.",
-    heads: [["How values merge", "how-values-merge"], ["Project, tools and run", "project-tools-and-run"], ["Checks", "checks"], ["Steps", "steps"], ["Loop limits", "loop-limits"], ["Who merges", "who-merges"], ["Optional steps", "optional-steps"], ["Adding a step", "adding-a-step"], ["Human steps", "human-steps"], ["Validation", "validation"], ["Reviewers and surfaces", "reviewers-and-surfaces"], ["Models and effort", "models-and-effort"], ["Project skills", "project-skills"], ["Tracker: a Jira board", "tracker-a-jira-board"], ["GitHub issues and a Jira board together", "tracker-both"], ["Planner", "planner"], ["Telemetry", "telemetry"], ["Labels, paths and ports", "labels-paths-and-ports"]] },
+    blurb: "How factory/ values merge, and the project, tools, checks, labels, paths and ports.",
+    heads: [["How values merge", "how-values-merge"], ["Project, tools and run", "project-tools-and-run"], ["Checks", "checks"], ["Labels, paths and ports", "labels-paths-and-ports"]] },
+  { id: "configuration-pipeline", group: "Reference", file: "configuration-pipeline.html", title: "Pipeline settings",
+    blurb: "Steps, edges, loop limits, who merges, and the steps a project turns on.",
+    heads: [["Steps", "steps"], ["Loop limits", "loop-limits"], ["Who merges", "who-merges"], ["Optional steps", "optional-steps"], ["Adding a step", "adding-a-step"], ["Human steps", "human-steps"], ["Validation", "validation"], ["Fixing after the merge", "fixing-after-the-merge"]] },
+  { id: "configuration-agents", group: "Reference", file: "configuration-agents.html", title: "Reviewers, models and skills",
+    blurb: "Who reviews a change, which model and effort each agent uses, and which skills a step reads.",
+    heads: [["Reviewers and surfaces", "reviewers-and-surfaces"], ["Models and effort", "models-and-effort"], ["Project skills", "project-skills"]] },
+  { id: "configuration-trackers", group: "Reference", file: "configuration-trackers.html", title: "Trackers, planner and telemetry",
+    blurb: "Jira and GitHub together, what the planner may suggest, and the records kept on this machine.",
+    heads: [["Tracker: a Jira board", "tracker-a-jira-board"], ["GitHub issues and a Jira board together", "tracker-both"], ["Planner", "planner"], ["Telemetry", "telemetry"]] },
   { id: "cli", group: "Reference", file: "cli.html", title: "CLI",
     blurb: "mfactory commands for install, configuration, jobs, the dashboard, and the workspace.",
     heads: [["Install and maintain", "install-and-maintain"], ["See the configuration", "see-the-configuration"], ["Pipes", "pipes"], ["Run jobs", "run-jobs"], ["Planner", "plan"], ["Telemetry", "telemetry"], ["Dashboard", "dashboard"], ["Workspace", "workspace"]] },
@@ -66,7 +75,7 @@ function svg(path) {
 }
 function logo() {
   const node = svg("M3 21V10l6 4V10l6 4V4h6v17z");
-  node.setAttribute("stroke", "#ff4a26");
+  node.setAttribute("stroke", "#5b9cff");
   return node;
 }
 function headingText(heading) {
@@ -84,8 +93,13 @@ function renderHeader() {
     hits);
   const menu = el("button", { class: "menu", type: "button", "aria-label": "Open menu", "aria-expanded": "false" },
     svg("M4 7h16M4 12h16M4 17h16"));
+  const toggle = el("button", {
+    id: "side-toggle", class: "side-toggle", type: "button", "aria-controls": "side",
+    "aria-expanded": "true", "aria-label": "Close sidebar",
+  }, svg("M15 6l-6 6 6 6"));
   return el("header", { class: "top" },
     menu,
+    toggle,
     el("a", { class: "brand", href: "index.html" }, logo(), "factory", el("span", { class: "brand-sub", text: "docs" })),
     el("nav", { class: "nav", "aria-label": "Site" },
       el("a", { href: "index.html", "aria-current": "page", text: "Docs" }),
@@ -368,6 +382,27 @@ function find(query) {
   return out.slice(0, 12);
 }
 
+const DOCS_SIDE_KEY = "mfactory.docs.side";
+function docsSideOpen() {
+  try { return localStorage.getItem(DOCS_SIDE_KEY) !== "closed"; } catch (error) { return true; }
+}
+function applyDocsSide() {
+  const open = docsSideOpen();
+  document.documentElement.classList.toggle("side-closed", !open);
+  const button = document.getElementById("side-toggle");
+  if (!button) return;
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+  button.setAttribute("aria-label", open ? "Close sidebar" : "Open sidebar");
+}
+function bindDocsSide() {
+  applyDocsSide();
+  const button = document.getElementById("side-toggle");
+  if (!button) return;
+  button.addEventListener("click", () => {
+    try { localStorage.setItem(DOCS_SIDE_KEY, docsSideOpen() ? "closed" : "open"); } catch (error) {}
+    applyDocsSide();
+  });
+}
 function bindMenu() {
   const button = document.querySelector(".menu");
   const side = document.getElementById("side");
@@ -411,6 +446,7 @@ function boot() {
   enhanceCode(article);
   bindSearch();
   bindMenu();
+  bindDocsSide();
   if (location.hash) {
     const target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
     if (target) target.scrollIntoView();

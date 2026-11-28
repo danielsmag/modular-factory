@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reviewers, models and skills · factory</title>
+<link rel="stylesheet" href="docs.css">
+</head>
+<body data-page="configuration-agents">
+<article class="doc" id="doc">
+  <h1>Reviewers, models and skills</h1>
+  <p class="lede">Who reviews a change, which model and effort each agent uses, and which skills and rules a step reads.</p>
+  <p>Also in <code>factory/</code>: <a href="configuration.html">Configuration</a>, <a href="configuration-pipeline.html">Pipeline settings</a>, <a href="configuration-trackers.html">Trackers, planner and telemetry</a>.</p>
+
+  <h2 id="reviewers-and-surfaces">Reviewers and surfaces</h2>
+  <p>The <code>review</code> step runs every reviewer the job needs, in parallel. <code>code</code> runs on every job. <code>security</code> runs on the <code>security</code> surface. <code>ux</code> and <code>ui</code> run on the <code>ui</code> surface, but they and the surface ship switched off. A project with a user interface switches them on, as below. A new reviewer is a table with a <code>focus</code>. No prompt file is needed.</p>
+  <pre data-lang="toml"><code>[reviewers.migrations]
+focus = "Database migrations: reversibility, locks on large tables, data loss."
+
+[surfaces.database]
+when = "it adds or changes a migration or a table"
+reviewers = ["migrations"]</code></pre>
+  <p>Intake reads each <code>when</code> and names the surfaces a job touches. A reviewer that no surface lists runs on every job. To add a reviewer to a surface that exists, restate the list.</p>
+  <p>Switch on <code>ux</code>, <code>ui</code> and the <code>ui</code> surface together. Any reviewer or surface can be switched off with <code>enabled = false</code>: a switched-off reviewer gets no agent file, and a switched-off surface is not offered to intake. A switched-on surface that lists a switched-off reviewer fails validation.</p>
+  <pre data-lang="toml"><code>[reviewers.ux]
+enabled = true
+
+[reviewers.ui]
+enabled = true
+
+[surfaces.ui]
+enabled = true</code></pre>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Key</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">[reviewers.&lt;name&gt;] enabled</td><td><code>false</code> switches the reviewer off. <code>ux</code> and <code>ui</code> default to <code>false</code>.</td></tr>
+        <tr><td class="mono">[reviewers.&lt;name&gt;] focus</td><td>What this reviewer looks for. Required for a reviewer you add.</td></tr>
+        <tr><td class="mono">context</td><td>Project facts added to its prompt.</td></tr>
+        <tr><td class="mono">skills</td><td>Project skills it reads.</td></tr>
+        <tr><td class="mono">port</td><td><code>true</code> gives it a port, for reviewers that look at the running app.</td></tr>
+        <tr><td class="mono">[surfaces.&lt;name&gt;] enabled</td><td><code>false</code> hides the surface from intake. <code>ui</code> defaults to <code>false</code>.</td></tr>
+        <tr><td class="mono">[surfaces.&lt;name&gt;] when</td><td>One line telling intake when a change touches this surface.</td></tr>
+        <tr><td class="mono">[surfaces.&lt;name&gt;] reviewers</td><td>The reviewers that run on jobs with this surface.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Each reviewer writes <code>round-N/review-&lt;name&gt;.md</code> with <code>VERDICT: PASS</code> or <code>VERDICT: CHANGES</code> on its first line.</p>
+
+  <h2 id="models-and-effort">Models and effort</h2>
+  <pre data-lang="toml"><code>[models.claude]
+build = { model = "opus", effort = "high" }
+spec = { effort = "high" }
+reviewer-code = { model = "sonnet", effort = "medium", low = { model = "haiku", effort = "low" } }
+
+[models.cursor]
+default = { model = "gpt-5.6-sol", effort = "medium" }
+build = { model = "claude-opus-5-5", effort = "high" }
+
+[models.codex]
+default = { model = "gpt-5.6-sol" }</code></pre>
+  <ul>
+    <li>The key is the step's name, or <code>reviewer-&lt;name&gt;</code>.</li>
+    <li><code>default</code> applies to every agent of that tool that names no value of its own. A step's entry sits on top of it, key by key.</li>
+    <li>A step in a pipe file can set its own in <code>models</code>, a table by tool, such as <code>build: { models: { claude: { model: opus, effort: medium } } }</code>. For one agent, <code>model</code> and <code>effort</code> each come from the first of these that sets them: the step's <code>models.&lt;tool&gt;</code>, <code>[models.&lt;tool&gt;].&lt;pipe&gt;-&lt;step&gt;</code>, <code>[models.&lt;tool&gt;].&lt;step&gt;</code>, <code>[models.&lt;tool&gt;].default</code>. A risk variant applies on top, in the same order. Reviewers, <code>planner-scan</code> and <code>default</code> stay in <code>factory.toml</code>.</li>
+    <li><code>low</code>, <code>medium</code>, and <code>high</code> inside an entry apply to jobs of that risk. The factory writes one extra agent file per variant.</li>
+    <li><code>model = "inherit"</code> uses the model of the session that runs <code>/mfactory run</code>.</li>
+  </ul>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Tool</th><th>Models</th><th>Effort</th></tr></thead>
+      <tbody>
+        <tr><td>Claude Code</td><td><code>opus</code> for spec, build, debug, approve, and the security reviewer. <code>sonnet</code> for the code and UX reviewers and verify. <code>haiku</code> for the UI reviewer and low-risk code review. <code>fable</code> for intake.</td><td>Set per step</td></tr>
+        <tr><td>Cursor</td><td><code>inherit</code> for every step</td><td>Not set</td></tr>
+        <tr><td>Codex</td><td><code>inherit</code> for every step</td><td>Set per step</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Cursor and Codex default to <code>inherit</code> because the names you can use depend on your plan. Cursor takes an effort only together with a named model. Effort levels the factory accepts: <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code>, <code>max</code> for Claude Code. Those and <code>none</code>, <code>minimal</code> for Cursor and Codex. The factory does not check model names.</p>
+
+  <h2 id="project-skills">Project skills</h2>
+  <p>The factory finds skills in <code>.claude/skills</code>, <code>.cursor/skills</code>, <code>.agents/skills</code>, and <code>.codex/skills</code>. Nothing is read unless you list it.</p>
+  <pre data-lang="toml"><code>[skills]
+all = ["code-style"]
+
+[reviewers.security]
+skills = ["auth-rules"]</code></pre>
+  <pre data-lang="yaml"><code>pipes:
+  default:
+    steps:
+      build:
+        skills: [testing, migrations]</code></pre>
+  <p>Each agent's prompt names the <code>SKILL.md</code> files to read. This works the same in every tool. In Claude Code, a skill in <code>.claude/skills</code> is also loaded up front. <code>mfactory sync</code> refuses a name that matches no skill and says where it looked.</p>
+
+  <h3 id="issue-skills">Skills and rules for managing issues</h3>
+  <p>When you ask the orchestrator to create, comment on, move or close an issue or a Jira card, it runs <code>mfactory issue guide</code> first and follows what it lists: your ticket templates, title formats, labels, team rules and Jira plugins. By default that is every skill (project, user and plugin) and every instruction file on the machine. Narrow it with <code>[skills].issues</code> and <code>[rules].issues</code>:</p>
+  <pre data-lang="toml"><code>[skills]
+issues = ["jira-tickets", "user:bug-reports", "atlassian:triage"]
+
+[rules]
+issues = ["all"]</code></pre>
+</article>
+<script src="docs.js"></script>
+</body>
+</html>
