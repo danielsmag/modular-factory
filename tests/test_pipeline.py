@@ -375,7 +375,11 @@ def test_a_job_resumed_on_a_fresh_clone_continues_its_pushed_branch(world):
     world.next(job)
     world.build(job, files={"pushed.txt": "work from the first runner\n"})
     j = world.job(job)
-    pushed = subprocess.run(["git", "rev-parse", "HEAD"], cwd=j["worktree"], capture_output=True, text=True).stdout.strip()
+    def head() -> str:
+        res = subprocess.run(["git", "rev-parse", "HEAD"], cwd=j["worktree"], capture_output=True, text=True)
+        return res.stdout.strip()
+
+    pushed = head()
 
     shutil.rmtree(j["worktree"])
     subprocess.run(["git", "worktree", "prune"], cwd=world.repo, check=True)
@@ -383,6 +387,5 @@ def test_a_job_resumed_on_a_fresh_clone_continues_its_pushed_branch(world):
     subprocess.run(["git", "update-ref", "-d", f"refs/remotes/origin/{j['branch']}"], cwd=world.repo, check=False)
 
     world.factory()._ensure_worktree(world.job(job))
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=j["worktree"], capture_output=True, text=True).stdout.strip()
-    assert head == pushed
+    assert head() == pushed
     assert (world.repo / ".worktrees" / j["id"] / "pushed.txt").read_text() == "work from the first runner\n"
