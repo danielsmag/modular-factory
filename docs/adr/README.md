@@ -11,8 +11,8 @@ what is still open. Status is **Proposed** until a maintainer accepts it.
 | [0003](0003-stable-identities.md) | Stable identities | Proposed |
 | [0004](0004-offline-and-failure-semantics.md) | Offline and failure semantics | Proposed |
 | [0005](0005-autonomy-levels-and-authorization.md) | Autonomy levels and authorization | Proposed |
-| 0006 | Build vs buy | Not written. Decided after V0.5 (plan §6). |
-| 0007 | G1 decision record | Not written. Needs the walking skeleton (plan §4.2). |
+| [0006](0006-build-vs-buy.md) | Build vs buy | Proposed |
+| [0007](0007-g1-decision-record.md) | G1 decision record | Proposed. Do not build the Hub yet. |
 
 **Baseline note.** The plan was audited at `94fe3a3` (v0.38.0). These records were
 written against v0.41.5. The plan's claims about telemetry still hold; see the
