@@ -216,15 +216,29 @@ class Feeds:
                                 token_file=str(settings.get("token_file") or ""))
         return client, int(settings.get("board") or 0)
 
+    def _assignee_setting(self, project: Project) -> list[str]:
+        """`[tracker.jira] assignees`, as written. `me` is still the word, not a display name."""
+        raw: object = load_config(project.path)["tracker"]["jira"].get("assignees")
+        return [name for name in raw if isinstance(name, str)] if isinstance(raw, list) else []
+
     def jira_boards(self, project: Project, label: str, fresh: bool) -> Reply:
         found: tuple[Client, int] | str = self._jira(project)
         if found == JIRA_OFF:
             return json_reply({"off": JIRA_OFF})
+        names: list[str] = self._assignee_setting(project)
         if isinstance(found, str):
-            return json_reply({"site": None, "configured": None, "boards": [], "note": found})
+            return json_reply({"site": None, "configured": None, "boards": [], "note": found, "me": None,
+                               "assignees": feeds.assignee_names(names, None)})
         client, board = found
-        return self._answer("Could not list the Jira boards", lambda: self.slow.get(
-            (label, "jira", "boards"), lambda: feeds.jira_boards(client, board), fresh))
+
+        def load() -> dict[str, Any]:
+            payload: dict[str, Any] = dict(self.slow.get(
+                (label, "jira", "boards"), lambda: feeds.jira_boards(client, board), fresh))
+            me: object = payload.get("me")
+            payload["assignees"] = feeds.assignee_names(names, me if isinstance(me, str) else None)
+            return payload
+
+        return self._answer("Could not list the Jira boards", load)
 
     def jira_board(self, project: Project, label: str, board_id: int, fresh: bool) -> Reply:
         found: tuple[Client, int] | str = self._jira(project)

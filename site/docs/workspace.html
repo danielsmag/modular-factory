@@ -23,7 +23,7 @@ mfactory dashboard --port 4747 --no-open</code></pre>
     <li><strong>Overview.</strong> Running, waiting, failed, and open pull requests. Jobs that are not finished, the person a job is waiting on and the <code>/mfactory</code> command that answers it, the default pipe with a count on each step, the trackers, and runtime: cost or time, tools, and the factory version.</li>
     <li><strong>Jobs.</strong> Every job, and what one job wrote: spec, build, checks, reviews, logs, and the agent's activity.</li>
     <li><strong>Pipelines.</strong> Each pipe as a graph. Forward edges and back edges, and how many jobs sit on a step.</li>
-    <li><strong>Trackers.</strong> The board. <strong>Jira</strong>: the boards you choose, with their columns and cards. <strong>GitHub issues</strong>: open issues, with All, Assigned to me, and Not in the factory. <strong>Factory</strong>: jobs by step, with a Now panel of the agents still on the current step.</li>
+    <li><strong>Trackers.</strong> The board. <strong>Jira</strong>: the boards you choose, with their columns and cards, and All or the people named in <code>[tracker.jira] assignees</code> (empty means Assigned to me). <strong>GitHub issues</strong>: open issues, with All, Assigned to me, and Not in the factory. <strong>Factory</strong>: jobs by step, with a Now panel of the agents still on the current step.</li>
     <li><strong>Planner.</strong> Findings across the workspace. The badge counts those at or above <code>[planner] alert_at</code>.</li>
     <li><strong>Settings.</strong> The pipes, and <code>factory.toml</code> merged over the defaults, with the file that set each value.</li>
   </ul>

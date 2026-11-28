@@ -230,7 +230,8 @@ h2.job-title { font-size: var(--fs-title); overflow-wrap: anywhere; }
 .refresh svg { width: 14px; height: 14px; }
 .jira-area + .jira-area, .gh-area + .gh-area { margin-top: 18px; }
 .jira-area > .block-title, .gh-area > .block-title { margin-top: 0; }
-.jira-tools { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; min-width: 0; }
+.jira-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; min-width: 0; }
+.jira-tools .tabs button { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
 .picker-open { font: var(--fs-floor) var(--mono); border: 1px solid var(--line-2); border-radius: 3px; padding: 4px 10px; color: var(--text-2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-open:hover { color: var(--text); border-color: var(--text); }
 .jboard { margin-bottom: 16px; }

@@ -747,8 +747,8 @@ def a_token_file(value: object) -> str | None:
 
 JIRA_KEYS = {"site": a_site, "board": an_int(0), "jql": a_jql, "email": an_email, "email_env": an_env_name,
              "token_env": an_env_name, "token_file": a_token_file, "issue_type": a_filled_string,
-             "maintainers": a_string_list, "via": one_of("auto", "rest", "acli"), "project": a_project_key,
-             "columns": lambda value: None}
+             "maintainers": a_string_list, "assignees": a_string_list, "via": one_of("auto", "rest", "acli"),
+             "project": a_project_key, "columns": lambda value: None}
 # A Jira account id: letters, digits, hyphens and a colon, such as 712020:8a7d2c6e-1f6b-4c8e-9d1a-2b3c4d5e6f70.
 ACCOUNT = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,127}")
 

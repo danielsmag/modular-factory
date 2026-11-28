@@ -1123,6 +1123,7 @@ A `factory.toml` committed for a team leaves `email` and `token_file` empty, so 
 | `[tracker.jira] site` | | The Jira Cloud site. `https://` only. |
 | `[tracker.jira] board` | | The kanban board's id: the number in its address. Its saved filter scopes the queue. |
 | `[tracker.jira] jql` | `""` | Narrows the queue further, ANDed with the board's filter. A filter only: no `ORDER BY`. `assignee = currentUser()` keeps the queue to cards assigned to the operator. |
+| `[tracker.jira] assignees` | `[]` | Who the dashboard's second Jira tab shows. `me` is the account that loads the board. Any other entry is the name on the card. Empty, or only `me`: the tab is Assigned to me and the board starts on All. A longer list starts on that list. A click on All in the browser stays on All. This does not change the queue. |
 | `[tracker.jira] email` | `""` | The account email. Empty: read `email_env`. |
 | `[tracker.jira] email_env`, `token_env` | `JIRA_EMAIL`, `JIRA_API_TOKEN` | Names of the environment variables. `email_env` is read when `email` is empty. `token_env` is read when `token_file` is empty, and then in `.env`. Sent only to `site`. |
 | `[tracker.jira] token_file` | `""` | Path to a file that holds the token on one line. When set, this file is the token, and the environment and `.env` are not read. |

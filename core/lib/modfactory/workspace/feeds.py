@@ -45,14 +45,49 @@ def board_url(site: str, board_id: int) -> str | None:
 
 
 def jira_boards(client: Client, configured: int, limit: int = 500) -> dict[str, Any]:
-    """The boards the account may see, for the board picker. `configured` is the project's own board."""
+    """The boards the account may see, for the board picker. `configured` is the project's own board.
+
+    `me` is the display name of the account that loaded them, for the dashboard's people tab.
+    """
     found: list[dict[str, Any]] = jira.boards(client, limit=limit)
     return {
-        "site": web_url(client.site), "configured": configured or None, "note": None,
+        "site": web_url(client.site), "configured": configured or None, "note": None, "me": _myself(client),
         "boards": [{"id": board["id"], "name": text(board["name"]) or "", "type": text(board["type"]) or "",
                     "project": text(board["project"]) or "", "url": board_url(client.site, board["id"])}
                    for board in found],
     }
+
+
+def assignee_names(configured: object, me: str | None) -> list[str]:
+    """The dashboard's people list. `me` becomes that account's display name. Duplicates go.
+
+    A `me` entry with no display name is left out. Other entries are the names shown on the cards.
+    """
+    raw: list[object] = list(configured) if isinstance(configured, list) else []
+    found: list[str] = []
+    seen: set[str] = set()
+    for item in raw:
+        if not isinstance(item, str):
+            continue
+        name: str = item.strip()
+        if not name:
+            continue
+        who: str | None = me if name.casefold() == "me" else name
+        if not who or not who.strip():
+            continue
+        key: str = who.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        found.append(who)
+    return found
+
+
+def _myself(client: Client) -> str | None:
+    """The display name of the account `client` signs in as. None when Jira sends none."""
+    found: object = client.get("/rest/api/3/myself")
+    name: object = found.get("displayName") if isinstance(found, dict) else None
+    return text(name) if isinstance(name, str) else None
 
 
 def jira_board(client: Client, board_id: int, days: int = 14, limit: int = 300) -> dict[str, Any]:

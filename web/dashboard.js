@@ -1628,6 +1628,45 @@ function keepFeed(holder, key, found) {
   holder[key] = { at: Date.now(), data: found.data, error: found.error, json };
   return !before || before.json !== json;
 }
+const JIRA_FILTER_PREFIX = "mfactory.jira.filter.";
+function sameName(left, right) {
+  return String(left || "").toLowerCase() === String(right || "").toLowerCase();
+}
+function jiraConfigured(data) {
+  const raw = data && Array.isArray(data.assignees) ? data.assignees : [];
+  return raw.filter((name) => typeof name === "string" && name);
+}
+function jiraMineOnly(data) {
+  const people = jiraConfigured(data);
+  if (!people.length) return true;
+  return people.length === 1 && !!(data && data.me && sameName(people[0], data.me));
+}
+function jiraChoice(id, data) {
+  const saved = prefs.get(JIRA_FILTER_PREFIX + id, null);
+  if (saved === "all" || saved === "list") return saved;
+  return jiraMineOnly(data) ? "all" : "list";
+}
+function jiraMatchNames(data) {
+  const people = jiraConfigured(data);
+  if (people.length) return people;
+  return data && data.me ? [data.me] : [];
+}
+function jiraListLabel(data) {
+  return jiraMineOnly(data) ? "Assigned to me" : jiraConfigured(data).join(", ");
+}
+function setJiraChoice(id, name) {
+  prefs.set(JIRA_FILTER_PREFIX + id, name);
+  render();
+}
+function jiraFilterTabs(project, data) {
+  const current = jiraChoice(project.id, data);
+  const tabs = [["all", "All"], ["list", jiraListLabel(data)]];
+  return el("div", { class: "tabs", role: "group", "aria-label": "Which cards" }, tabs.map(([name, label]) => el("button", {
+    type: "button", "aria-pressed": current === name ? "true" : "false", title: label,
+    "data-focus": "jif:" + project.id + ":" + name, text: label,
+    onclick: () => setJiraChoice(project.id, name),
+  })));
+}
 function jiraHolder(id) {
   if (!state.feeds.jira[id]) state.feeds.jira[id] = { boards: null, board: {} };
   return state.feeds.jira[id];
@@ -1737,7 +1776,8 @@ function jiraArea(project, many) {
       el("button", {
         type: "button", class: "picker-open", "aria-haspopup": "dialog", "data-focus": "picker:" + id,
         onclick: () => openPicker(id),
-      }, "Boards: ", el("span", { text: names.length ? names.join(", ") : "none chosen" }), " ▾")),
+      }, "Boards: ", el("span", { text: names.length ? names.join(", ") : "none chosen" }), " ▾"),
+      jiraFilterTabs(project, data)),
     picked.length ? picked.map((board) => jiraBoard(project, data, board))
       : el("p", { class: "kempty", text: "No board chosen. Choose one or several to see them here." }));
 }
@@ -1755,13 +1795,13 @@ function jiraBoard(project, boards, board) {
       el("h3", {}, foldButton(fold, title, facts ? el("span", { class: "dim", text: facts }) : null)),
       url ? link(url, "open in Jira") : null,
       view && view.truncated ? el("span", { class: "src", text: "showing " + view.shown + " of " + view.total }) : null),
-    el("div", { id: "body-" + safeId(fold), hidden: !open }, open ? boardBody(project, board, entry) : null));
+    el("div", { id: "body-" + safeId(fold), hidden: !open }, open ? boardBody(project, board, entry, boards) : null));
 }
 function dropBoard(project, board) {
   prefs.set("mfactory.jira.boards." + project, pickedBoards(project).filter((n) => n !== board));
   render();
 }
-function boardBody(project, board, entry) {
+function boardBody(project, board, entry, boards) {
   if (!entry) return el("p", { class: "kempty", text: "Loading..." });
   if (entry.error) {
     return el("div", { class: "board-error" },
@@ -1773,9 +1813,12 @@ function boardBody(project, board, entry) {
   const columns = entry.data.columns || [];
   const narrow = boardNarrow() ? "n" : "w";
   const picked = state.colIndex && state.colIndex[scroll];
-  return memo(scroll, [entry.json, state.query, state.jobsStamp, state.queueStamp, drawerKey(), narrow, picked].join("\n"), () =>
+  const mode = jiraChoice(project.id, boards);
+  const names = jiraMatchNames(boards);
+  return memo(scroll, [entry.json, state.query, state.jobsStamp, state.queueStamp, drawerKey(), narrow, picked, mode, names.join("\n")].join("\n"), () =>
     columnStrip(scroll, columns, (col, index) => {
-      const cards = (col.cards || []).filter((card) => textMatches([card.key, card.title, card.status, card.assignee, card.type, ...(card.labels || [])]));
+      const cards = (col.cards || []).filter((card) => textMatches([card.key, card.title, card.status, card.assignee, card.type, ...(card.labels || [])])
+        && (mode !== "list" || names.some((name) => sameName(card.assignee, name))));
       return el("section", { class: "kcol", "aria-label": col.name },
         el("div", { class: "kcol-head" }, el("h3", { text: col.name }), el("span", { class: "count", text: String(cards.length) })),
         el("div", { class: "kcol-cards", "data-scroll-key": scroll + ":" + index },

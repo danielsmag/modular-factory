@@ -85,6 +85,15 @@ def test_credentials_are_named_by_environment_variable_and_never_given(world):
     assert all(secret not in str(row["value"]) for row in config.as_json(cfg))
 
 
+def test_assignees_names_the_dashboard_people_tab(world):
+    world.configure(JIRA + COLUMNS)
+    assert config.load(world.repo)["tracker"]["jira"]["assignees"] == []
+    world.configure(JIRA + 'assignees = ["me", "Kofi Mensah"]\n' + COLUMNS)
+    assert config.load(world.repo)["tracker"]["jira"]["assignees"] == ["me", "Kofi Mensah"]
+    found = problems(world, JIRA + 'assignees = "me"\n' + COLUMNS)
+    assert "[tracker.jira].assignees must be a list of non-empty strings" in found
+
+
 def test_an_unknown_tracker_setting_is_named(world):
     found = problems(world, '[tracker]\nkind = "github"\nboard = 7\n')
     assert "[tracker].board is not a setting" in found
