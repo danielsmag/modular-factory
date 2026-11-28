@@ -1,6 +1,7 @@
 """GitHub issues as the tracker: the queue is a label, and people reply in issue comments."""
 
 import json
+import os
 import re
 from subprocess import CompletedProcess
 from typing import Any
@@ -148,9 +149,16 @@ class GitHubTracker(OneTracker):
     # -- people
 
     def operator(self) -> str:
-        """The GitHub user running the factory. Its factory comments carry MARKER."""
+        """The GitHub user running the factory. Its factory comments carry MARKER.
+
+        `FACTORY_OPERATOR` names it when `gh api user` cannot, as with a workflow's `GITHUB_TOKEN`, which is not
+        allowed to read `/user`. It is read only when set, so nothing changes for a person running locally.
+        """
         if self._operator is None:
-            self._operator = self.gh.json("api", "user")["login"]
+            named: str = os.environ.get("FACTORY_OPERATOR", "").strip()
+            if named and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9\-\[\]]{0,98}", named):
+                raise Refused(f"FACTORY_OPERATOR is not a GitHub login: {named!r}")
+            self._operator = named or self.gh.json("api", "user")["login"]
         return self._operator
 
     def mention(self, login: str, name: str | None = None) -> str:
