@@ -104,8 +104,10 @@ The same verbs work from a terminal: `mfactory run`, `mfactory plan summary`,
 From `/mfactory plan`, or a terminal, you can also manage your own work on
 GitHub and Jira without starting a job: "create a test issue", "show my open
 Jira cards", "move PROJ-12 to In Progress", "comment on #34". These run
-`mfactory issue list | show | create | comment | move | close`. A new issue
-stays out of the factory's queue unless you ask for `--queue`, and a card with
+`mfactory issue list | show | create | comment | move | close`. An issue you
+open through `/mfactory` goes in the factory's queue (`issue create --queue`)
+unless you call it a test or say it is not for the factory; `mfactory issue
+create` on its own stays out of the queue unless you pass `--queue`. A card with
 a running job is moved by step with `mfactory move`. Before changing an issue,
 the orchestrator runs `mfactory issue guide` and follows your own skills,
 plugin skills and rules for tickets (`[skills].issues` and `[rules].issues`,
