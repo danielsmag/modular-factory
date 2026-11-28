@@ -4,6 +4,7 @@ import json
 import re
 import tomllib
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,22 @@ def load_adapters():
         data = read_toml(path)
         adapters[data["name"]] = data
     return adapters
+
+
+@dataclass(frozen=True)
+class ModelLayer:
+    entry: dict[str, Any]
+    path: tuple[str, ...]     # ("models", tool, key) in config, or (step, "models", tool) in a pipe
+    pipe: str | None = None   # the pipe whose step set it; None for [models.<tool>]
+
+
+@dataclass(frozen=True)
+class ModelSource:
+    file: str   # "built-in", FILE, or the pipe file, such as factory/pipes/basic.yaml
+    key: str    # "[models.claude].build.low" or "steps.build.models.claude"
+
+    def __str__(self) -> str:
+        return self.key if self.file in ("built-in", FILE) else f"{self.file} {self.key}"
 
 
 class Config:
@@ -272,30 +289,81 @@ class Config:
         key = self._own_key(key)
         found = set()
         for tool in self.tools:
-            entry = self.data["models"].get(tool, {}).get(key, {})
-            found |= {risk for risk in RISKS if risk in entry}
+            for layer in self._model_layers(tool, key)[1:]:
+                found |= {risk for risk in RISKS if risk in layer.entry}
         return [risk for risk in RISKS if risk in found]
 
     def agent_name(self, key, risk=None):
         key = self._own_key(key)
         return f"mfactory-{key}-{risk}" if risk in self.variants(key) else f"mfactory-{key}"
 
-    def model_for(self, tool, key, risk=None):
-        """The step's entry over the tool's `default`, key by key, then the entry for the job's risk.
+    def _step_of(self, key: str) -> tuple[str, str] | None:
+        """The (pipe, step) that owns an agent key, or None for a reviewer or the planner."""
+        for agent, pipe_name, step_name in self.base_config.agent_steps(every=True):
+            if agent == key:
+                return pipe_name, step_name
+        return None
 
-        A pipeline's own agent, `<pipeline>-<step>`, starts from the entry of the plain step name.
-        """
-        own: str = self._own_key(key)
+    def _model_layers(self, tool: str, key: str) -> list[ModelLayer]:
+        """Lowest first: default, the plain step name, the agent's own key, the step's `models.<tool>`."""
+        base = self.base_config
+        own = self._own_key(key)
         table = self.data["models"].get(tool, {})
-        chosen = {k: v for k, v in (table.get("default") or {}).items() if k in ("model", "effort")}
-        entries: list[dict[str, Any]] = [table.get(key) or {}] if own != key else []
-        entries.append(table.get(own) or {})
-        for entry in entries:
-            chosen.update({k: v for k, v in entry.items() if k in ("model", "effort")})
-        for entry in entries:
-            if risk and isinstance(entry.get(risk), dict):
-                chosen.update(entry[risk])
+        owner = self._step_of(own)
+        layers = [ModelLayer(table.get("default") or {}, ("models", tool, "default"))]
+        if owner and owner[1] != own:
+            layers.append(ModelLayer(table.get(owner[1]) or {}, ("models", tool, owner[1])))
+        layers.append(ModelLayer(table.get(own) or {}, ("models", tool, own)))
+        if owner:
+            steps = base.pipelines[owner[0]].steps if base.pipelines else base.steps
+            step = steps.get(owner[1]) or {}
+            models = step.get("models") if step.get("type") == "agent" else None
+            entry = models.get(tool) if isinstance(models, dict) else None
+            if isinstance(entry, dict):
+                layers.append(ModelLayer(entry, (owner[1], "models", tool), owner[0]))
+        return layers
+
+    def model_for(self, tool, key, risk=None):
+        """Each layer over the one below, key by key; then each layer's entry for the job's risk.
+
+        Layers: `[models.<tool>].default`, `.<step>`, `.<pipe>-<step>`, then the step's `models.<tool>`.
+        """
+        layers = self._model_layers(tool, key)
+        chosen: dict[str, Any] = {}
+        for layer in layers:
+            chosen.update({k: v for k, v in layer.entry.items() if k in MODEL_FIELDS})
+        for layer in layers[1:] if risk else []:   # `default`'s own variants are not used
+            variant = layer.entry.get(risk)
+            if isinstance(variant, dict):
+                chosen.update({k: v for k, v in variant.items() if k in MODEL_FIELDS})
         return chosen
+
+    def model_sources(self, tool: str, key: str, risk: str | None = None) -> dict[str, ModelSource]:
+        """Where `model_for`'s model and effort came from."""
+        found: dict[str, ModelSource] = {}
+        layers = self._model_layers(tool, key)
+        for layer in layers:
+            for k in MODEL_FIELDS:
+                if k in layer.entry:
+                    found[k] = self._source(layer, k, None)
+        for layer in layers[1:] if risk else []:
+            variant = layer.entry.get(risk)
+            for k in MODEL_FIELDS if isinstance(variant, dict) else ():
+                if k in variant:
+                    found[k] = self._source(layer, k, risk)
+        return found
+
+    def _source(self, layer: ModelLayer, field: str, risk: str | None) -> ModelSource:
+        base = self.base_config
+        tail = (risk,) if risk else ()
+        if layer.pipe is None:
+            _, tool, key = layer.path
+            origin = base.sources.get((*layer.path, *tail, field))
+            return ModelSource(FILE if origin == FILE else "built-in", ".".join([f"[models.{tool}].{key}", *tail]))
+        pipe = base.pipelines[layer.pipe]
+        step, _, tool = layer.path
+        file = pipe.sources.get((*layer.path, *tail, field), pipe.file)
+        return ModelSource(file, ".".join([f"steps.{step}.models.{tool}", *tail]))
 
     def reviewers_for(self, surfaces):
         """Reviewers no surface claims run on every job; a surface adds its own.
@@ -771,11 +839,17 @@ TABLES = {
 TOOL_KEYS = {"claude": {"stop_hook": a_bool, "cost": a_bool, "plan_usage": a_bool, "resume_builder": a_bool,
                         "agent_tools": a_tool_list},
              "codex": {"intake_shell": a_bool}}
+def a_models_table(value: object) -> str | None:
+    """Only the shape; tools and efforts are checked against the adapters in _step_models_problems."""
+    return None if isinstance(value, dict) else "must be a table by tool, such as { claude: { model: opus } }"
+
+
 STEP_COMMON = {"type": one_of(*graph.TYPES), "enabled": a_bool, "skip": a_filled_string}
 STEP_KEYS = {
     "agent": {"role": one_of(*graph.ROLE_OUTCOMES, "custom"), "instructions": a_filled_string,
               "instructions_file": a_filled_string, "writes": a_filled_string, "skills": a_string_list,
-              "rules": a_string_list, "tools": a_tool_list, "context": a_string, "port": a_bool},
+              "rules": a_string_list, "tools": a_tool_list, "context": a_string, "port": a_bool,
+              "models": a_models_table},
     "checks": {},
     "review": {},
     "human": {"who": a_who, "shows": a_string, "ask": a_string, "pr_ready": a_bool,
@@ -1033,25 +1107,43 @@ def check(cfg):
                                  for p, label in cfg.sources.items())
             if keys is not None and key not in keys and set_here:
                 out.append(f"[{label}].{key} names no agent. Agents: {', '.join(sorted(keys))}")
-            if not isinstance(entry, dict):
-                out.append(f'[{label}].{key} must be a table like {{ model = "...", effort = "..." }}')
+            out.extend(model_entry_problems(f"[{label}].{key}", tool, entry, allowed))
+    return out
+
+
+MODEL_FIELDS = ("model", "effort")
+
+
+def model_entry_problems(where: str, tool: str, entry: object, allowed: list[str]) -> list[str]:
+    """One model entry: `[models.<tool>].<key>` in factory.toml, or a step's `models.<tool>`, named by `where`."""
+    if not isinstance(entry, dict):
+        return [f'{where} must be a table like {{ model = "...", effort = "..." }}']
+    out: list[str] = []
+    for risk, variant in [(None, entry)] + [(r, entry[r]) for r in RISKS if r in entry]:
+        at = where + (f".{risk}" if risk else "")
+        if not isinstance(variant, dict):
+            out.append(f"{at} must be a table with model and effort")
+            continue
+        for k, v in variant.items():
+            if k in RISKS and risk is None:
                 continue
-            for risk, variant in [(None, entry)] + [(r, entry[r]) for r in RISKS if r in entry]:
-                where = f"[{label}].{key}" + (f".{risk}" if risk else "")
-                if not isinstance(variant, dict):
-                    out.append(f"{where} must be a table with model and effort")
-                    continue
-                for k, v in variant.items():
-                    if k in RISKS and risk is None:
-                        continue
-                    if k not in ("model", "effort"):
-                        out.append(f"{where}.{k} is not a setting. Known: model, effort"
-                                   + ("" if risk else ", low, medium, high"))
-                    elif not isinstance(v, str) or not v:
-                        out.append(f"{where}.{k} must be a non-empty string")
-                    elif k == "effort" and v not in allowed:
-                        out.append(f'{where}.effort = "{v}" is not an effort level {tool} documents. '
-                                   f"Known: {', '.join(allowed)}")
+            if k not in MODEL_FIELDS:
+                out.append(f"{at}.{k} is not a setting. Known: model, effort" + ("" if risk else ", low, medium, high"))
+            elif not isinstance(v, str) or not v:
+                out.append(f"{at}.{k} must be a non-empty string")
+            elif k == "effort" and v not in allowed:
+                out.append(f'{at}.effort = "{v}" is not an effort level {tool} documents. Known: {", ".join(allowed)}')
+    return out
+
+
+def _step_models_problems(cfg, label: str, models: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for tool, entry in models.items():
+        where = f"[{label}].models.{tool}"
+        if tool not in cfg.adapters:
+            out.append(f"{where} is not a tool. Known: {', '.join(cfg.adapters)}")
+            continue
+        out.extend(model_entry_problems(where, tool, entry, cfg.adapters[tool]["efforts"]["allowed"]))
     return out
 
 
@@ -1069,6 +1161,8 @@ def _step_problems(cfg, steps, kinds, both, human_keys, test_table):
         own_keys = human_keys if step["type"] == "human" else STEP_KEYS[step["type"]]
         spec = STEP_COMMON | own_keys | {"on": lambda v: None}
         out.extend(test_table(label, step, spec))
+        if step["type"] == "agent" and isinstance(step.get("models"), dict):
+            out.extend(_step_models_problems(cfg, label, step["models"]))
         if both and step["type"] == "human" and "who" in step:
             out.extend(_per_tracker_problems(label, "who", step["who"], kinds, WHO_CHECKS, every=True))
         role_name: str = graph.role(name, step) if step["type"] == "agent" else ""

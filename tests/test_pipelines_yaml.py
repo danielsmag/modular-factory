@@ -209,6 +209,33 @@ def test_a_step_that_differs_gets_its_own_agent(tmp_path):
     assert {"mfactory-build", "mfactory-hotfix-build"} <= names
 
 
+def test_a_pipe_step_sets_its_model_over_factory_toml(tmp_path):
+    def load(models="", own=True):
+        toml = ('[models.claude]\ndefault = { model = "sonnet", effort = "low" }\n'
+                'build = { model = "opus", effort = "xhigh" }\n'
+                + ('basic-build = { effort = "high" }\n' if own else ""))
+        pipe = ("pipes:\n  basic:\n    extends: default\n    steps:\n"
+                f"      build: {{ role: build, instructions: Keep it small.{models} }}\n")
+        return config.load(project(tmp_path, toml, basic_yaml=pipe))
+
+    cfg = load(", models: { claude: { effort: medium, low: { model: m2 } }, cursor: { model: inherit } }")
+    assert cfg.model_for("claude", "basic-build") == {"model": "opus", "effort": "medium"}
+    assert cfg.view("basic").model_for("claude", "build") == {"model": "opus", "effort": "medium"}
+    assert cfg.model_for("claude", "basic-build", "low") == {"model": "m2", "effort": "medium"}
+    assert cfg.variants("basic-build") == ["low"]
+    assert {"mfactory-basic-build", "mfactory-basic-build-low"} <= {a.name for a in sync.agents(cfg)}
+    assert cfg.model_sources("claude", "basic-build")["effort"].file == "factory/pipes/basic.yaml"
+    assert "factory/pipes/basic.yaml steps.build.models.claude" in sync.describe_models(cfg)
+    assert load().model_for("claude", "basic-build") == {"model": "opus", "effort": "high"}
+    assert load(own=False).model_for("claude", "basic-build") == {"model": "opus", "effort": "xhigh"}
+
+    found = problems(project(tmp_path, "", basic_yaml=(
+        "pipes:\n  basic:\n    extends: default\n    steps:\n"
+        "      build: { role: build, instructions: Keep it small., models: { claude: { effort: extreme } } }\n")))
+    assert ('factory/pipes/basic.yaml (pipe "basic"): steps.build.models.claude.effort = "extreme" is not an '
+            "effort level claude documents. Known: low, medium, high, xhigh, max") in found
+
+
 def test_legacy_steps_in_factory_toml_still_override_default(tmp_path):
     cfg = config.load(project(tmp_path, "[steps.debug]\nenabled = true\n"))
     assert cfg.steps["debug"]["enabled"] is True

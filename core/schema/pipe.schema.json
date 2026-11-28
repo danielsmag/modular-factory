@@ -273,7 +273,8 @@
           "rules",
           "tools",
           "context",
-          "port"
+          "port",
+          "models"
         ]
       },
       "properties": {
@@ -315,6 +316,9 @@
         },
         "port": {
           "type": "boolean"
+        },
+        "models": {
+          "$ref": "#/$defs/stepModels"
         }
       }
     },
@@ -454,8 +458,58 @@
           "on_failure",
           "wait",
           "timeout_minutes",
-          "url"
+          "url",
+          "models"
         ]
+      },
+      "properties": {
+        "models": {
+          "$ref": "#/$defs/stepModels"
+        }
+      }
+    },
+    "modelVariant": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "modelEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "effort": {
+          "type": "string",
+          "minLength": 1
+        },
+        "low": {
+          "$ref": "#/$defs/modelVariant"
+        },
+        "medium": {
+          "$ref": "#/$defs/modelVariant"
+        },
+        "high": {
+          "$ref": "#/$defs/modelVariant"
+        }
+      }
+    },
+    "stepModels": {
+      "type": "object",
+      "description": "Model and effort by tool (claude, cursor, codex), like one [models.<tool>] entry. Wins over factory.toml.",
+      "additionalProperties": {
+        "$ref": "#/$defs/modelEntry"
       }
     }
   }
