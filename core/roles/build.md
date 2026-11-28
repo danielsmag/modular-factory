@@ -35,7 +35,7 @@ the end of the new prompt name (see Read first, item 5).
 
 ## Build
 
-- Run `cd <worktree> && git branch --show-current` first. It must print the
+- Run `git -C <worktree> branch --show-current` first. It must print the
   branch from your prompt. If it doesn't, stop and write a BLOCKED `build.md`.
 - In round 1, run the setup `AGENTS.md` gives for a fresh checkout, such as
   installing dependencies.
@@ -55,7 +55,7 @@ the end of the new prompt name (see Read first, item 5).
 Run the project's checks in the worktree:
 
 ```bash
-cd <worktree> && <main checkout>/.factory/bin/mfactory checks
+<main checkout>/.factory/bin/mfactory checks -C <worktree>
 ```
 
 They must pass: the factory runs exactly these after you finish, and reviewers

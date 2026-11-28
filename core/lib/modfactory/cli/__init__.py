@@ -715,7 +715,7 @@ def run(args: argparse.Namespace) -> int:
             print(f"up to date: {len(syncer.plan(cfg)[0])} generated files for {', '.join(cfg.tools)}")
         return 1 if args.check and actions else 0
     elif command == "checks":
-        return checks.run_here(cfg)
+        return checks.run_here(cfg, args.directory)
     elif command == "plan" and args.plan_what == "collect":
         return plan_collect(repo, cfg, args.json)
     elif command == "plan" and args.plan_what in ("scan", "due"):
