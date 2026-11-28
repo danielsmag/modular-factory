@@ -95,8 +95,10 @@ async function main() {
   check("Assigned to me", JSON.stringify(mine) === JSON.stringify(["#60"]), JSON.stringify(mine));
   check("Not in the factory", JSON.stringify(outside.sort()) === JSON.stringify(["#60", "#61", "#62"]), JSON.stringify(outside));
   await page.fill("#search", "postgres");
+  await page.waitForFunction(() => [...document.querySelectorAll(".jboard .kcard .num")].map((node) => node.textContent).join() === "PLAT-7");
   check("the search box filters the Jira cards", JSON.stringify(await texts(page, ".jboard .kcard .num")) === JSON.stringify(["PLAT-7"]));
   await page.fill("#search", "");
+  await page.waitForFunction(() => document.querySelectorAll(".jboard .kcard .num").length > 1);
 
   // ---- drawers
   await page.click('.jboard .kcard:has(.num:text-is("PROJ-1"))');
@@ -198,9 +200,12 @@ async function main() {
   await jobsPage.waitForSelector(".file-open .fileview", { timeout: 5000 });
   check("a file opens under the files table", /READY|Implemented/.test(await jobsPage.textContent(".file-open")));
   await jobsPage.click('[data-focus="jobtab:logs"]');
+  await jobsPage.waitForSelector(".trace", { timeout: 5000 });
+  const logText = await jobsPage.textContent(".trace");
+  check("logs tab is a trace of the job", /job\.created/.test(logText) && /intake/.test(logText) && /build/.test(logText) && !(await jobsPage.$("table.logs-table")), String(logText).slice(0, 240));
+  await jobsPage.click('[data-focus="logview:events"]');
   await jobsPage.waitForSelector("table.logs-table", { timeout: 5000 });
-  const logText = await jobsPage.textContent(".jobtabs ~ .panel, .jobtabs ~ div");
-  check("logs tab is telemetry only", /job\.created/.test(await jobsPage.textContent("table.logs-table")) && !(await jobsPage.$(".d-body, .d-activity")), String(logText).slice(0, 160));
+  check("all events keeps the raw ledger", /job\.created/.test(await jobsPage.textContent("table.logs-table")));
   await jobsPage.click('[data-focus="jobtab:activity"]');
   await jobsPage.waitForSelector(".d-activity, .d-body", { timeout: 5000 });
   check("activity tab is agent runs, not telemetry", !(await jobsPage.$("table.logs-table")));

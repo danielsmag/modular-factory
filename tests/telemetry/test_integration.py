@@ -28,6 +28,7 @@ def test_create_records_lifecycle_without_private_text(world: World) -> None:
     payload: object = entered["payload"]
     assert isinstance(payload, dict)
     assert payload.get("resolved_model") is None
+    assert payload.get("from_step") is None
     dumped: str = json.dumps(rows)
     assert "Please add it." not in dumped
     assert "sk-" not in dumped
@@ -49,3 +50,18 @@ def test_create_records_lifecycle_without_private_text(world: World) -> None:
     world.configure("")
     third: str = world.create(world.issue(title="Add a third"))
     assert world.job(third)["step"] == "intake"
+
+
+def test_next_records_the_dispatched_agent(world: World) -> None:
+    job: str = world.create(world.issue(title="Add dark mode"))
+    world.next(job)
+    rows, problems = read_jsonl(world.dir(job) / "telemetry" / "events.jsonl")
+    assert problems == []
+    started: dict[str, object] = next(row for row in rows if row["event_type"] == "agent.started")
+    dispatched: dict[str, object] = next(row for row in rows if row["event_type"] == "step.dispatched")
+    assert started["agent_execution_id"]
+    assert started["agent_execution_id"] == dispatched["agent_execution_id"]
+    assert started["step_execution_id"] == dispatched["step_execution_id"]
+    payload: object = started["payload"]
+    assert isinstance(payload, dict)
+    assert isinstance(payload.get("name"), str) and payload["name"]

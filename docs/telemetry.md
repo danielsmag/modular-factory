@@ -49,11 +49,12 @@ A reader should keep unknown fields and report an unsupported `schema_version`.
 | `job.completed` | The job reached `done`, `rejected`, or `failed`. |
 | `run.started`, `run.ended` | One `mfactory` command that touched the job. |
 | `config.snapshot` | First use of an effective-config hash on that job. |
-| `step.entered` | The job is saved in a step. |
+| `step.entered` | The job is saved in a step. `from_step` is the step whose edge landed here, or null at the start. |
 | `step.dispatched` | `next` printed `start-agent`. This is the instruction, not proof the agent process started. |
 | `step.completed`, `step.transitioned` | A persisted history entry. |
 | `step.skipped` | A disabled step the graph passed through. |
 | `step.interrupted` | A new command found a run that never wrote `run.ended` (the previous process died). |
+| `agent.started` | `next` printed `start-agent`. Same `agent_execution_id` as the later `agent.completed` for one agent or verify step. The instruction, not proof the process started. Duration is null. |
 | `agent.completed` | An agent or verify step's outcome was accepted. Duration is null: the factory does not see the agent process clock. |
 | `check.completed` | The gate or merge checks finished. `duration_kind` is `monotonic_process`. |
 | `review.completed` | One reviewer verdict (`PASS` or `CHANGES`) on a saved review step. |
@@ -113,9 +114,15 @@ Plan-limit points (`source` `plan_statusline`) and the 7-day machine share
 A step with no transcript gets one `unavailable` record with null tokens and
 null cost, not zeros.
 
-`agent.started` is not emitted. The factory does not observe the moment an
-external agent process actually starts. `resolved_model` on step events stays
-null; models that appear in a transcript are on the usage record.
+`agent.started` records the dispatch, not the moment an external agent process
+actually starts. `resolved_model` on step events stays null; models that appear
+in a transcript are on the usage record.
+
+`mfactory telemetry trace` prints the same tree as the dashboard Logs tab.
+Events group by `step_execution_id`. The reason line is the first line of
+`job.history`, which this log does not copy. Usage, artifacts, config
+snapshots, and `run.started` / `run.ended` stay collapsed. Agent tool rows
+come from the activity log and hang under the matching step, round, and attempt.
 
 ## Files
 
@@ -150,6 +157,7 @@ flags except `store_config_content` cannot turn that capture on in this version.
 mfactory telemetry status
 mfactory telemetry events 004
 mfactory telemetry events 004 --type step.completed
+mfactory telemetry trace 004
 mfactory telemetry validate
 mfactory telemetry export --format jsonl
 mfactory telemetry export --type step.completed --format csv
