@@ -1,6 +1,6 @@
 # ADR 0007: G1 decision record
 
-Status: **Proposed. The evidence is too thin to build a Hub; it is enough to say not yet.**
+Status: **Accepted 2026-11-28** by the repository owner. Decision: do not build the Hub yet. Plan §4.2. Written after one sandbox, one developer and a set of paid runs; the gaps below were accepted unverified.
 Plan §4.2. Written after one sandbox, one developer and four paid runs.
 
 ## Decision
@@ -39,9 +39,9 @@ Any one of these, observed and not assumed:
    branch too large, or push races beyond the retry).
 5. The team wants cross-installation analytics that the dashboard cannot give.
 
-## Before this ADR can be accepted
+## Accepted gaps
 
-The skeleton's own acceptance is not complete. Still unshown:
+The owner accepted this decision with these checks still unshown. They are follow-ups, not blockers, and none of them is evidence for or against a Hub:
 
 - Re-labelling creates no duplicate PR (the comment-triggered run above created none, but it was a rejected issue).
 - A comment from a non-collaborator is ignored. Needs a second account.
@@ -51,8 +51,8 @@ The skeleton's own acceptance is not complete. Still unshown:
 - A recorded real-tool end-to-end test in the repo (the CI run produced a transcript, not a test).
 - Headless behaviour on any adapter other than Claude Code.
 
-Accepting this ADR before these are shown would record "no trigger fired" for triggers we
-have not tried to fire.
+The decision is "not yet", so an unshown check can only reopen it, not close it. If any of these turns
+up a failure, reopen G1 under "What would change this decision".
 
 ## Consequences
 
