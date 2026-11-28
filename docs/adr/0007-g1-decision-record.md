@@ -25,6 +25,7 @@ No trigger fired. Every need the skeleton had was met by GitHub, with the caveat
 
 - A job resumed on a fresh runner after a cancel, with its worktree gone, finished from the saved build report in one $0.29 run (issue #12, PR #13). The crash is fixed in Core and shipped to the sandbox.
 - Permission refusals in headless runs had two causes: the factory script was called by absolute path, which a relative allowlist entry never matched, and Claude Code's built-in guard against `cd <dir> && git ...`, which no allowlist can lift. Fixed with an absolute-path allowlist entry, `mfactory checks -C DIR`, and role prompts that use `git -C`. Refusals fell from several per run to 2 of 32 calls.
+- A `/mfactory run 1` comment by the repository owner started a run 3 seconds later (author association `OWNER`, gate passed). The run restored state, intake found the work already on `main`, rejected the issue and created no branch or PR, for $0.48. Not tried: a comment from a non-collaborator, which the gate should ignore.
 
 ## What would change this decision
 
@@ -42,8 +43,8 @@ Any one of these, observed and not assumed:
 
 The skeleton's own acceptance is not complete. Still unshown:
 
-- Comment-triggered resume (written, untested).
-- Re-labelling creates no duplicate PR.
+- Re-labelling creates no duplicate PR (the comment-triggered run above created none, but it was a rejected issue).
+- A comment from a non-collaborator is ignored. Needs a second account.
 - Cancel mid-run, for a **merge**. A cancel after the builder pushed (issue #12) left a draft PR but saved state and telemetry, and the resume adopted the PR without a duplicate. A cancel during the merge step, where GitHub can merge and the job not record it (ADR 0004), was not tried.
 - Two issues merging at once, and two developers rather than one.
 - Re-run a full job (issue 15 or later) after PR 17 and confirm zero permission refusals; the last measured run had 2 of 32 shell calls refused, both reviewers chaining `cd` with git.
