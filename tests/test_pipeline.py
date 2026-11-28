@@ -365,3 +365,58 @@ def test_report_problems_opens_one_unqueued_issue_when_a_job_escalates(world: Wo
     created: list[list[str]] = world.calls("issue create")
     assert len(created) == 1 and "--label" not in created[0]
     assert world.job(job)["problem_issue"].startswith("https://github.test/")
+
+
+def test_a_job_resumed_on_a_fresh_clone_continues_its_pushed_branch(world):
+    """The worktree and local branch are gone, as on a new CI runner, but the branch is on origin."""
+    import shutil
+    import subprocess
+    job = world.start(until="build")
+    world.next(job)
+    world.build(job, files={"pushed.txt": "work from the first runner\n"})
+    j = world.job(job)
+    def head() -> str:
+        res = subprocess.run(["git", "rev-parse", "HEAD"], cwd=j["worktree"], capture_output=True, text=True)
+        return res.stdout.strip()
+
+    pushed = head()
+
+    shutil.rmtree(j["worktree"])
+    subprocess.run(["git", "worktree", "prune"], cwd=world.repo, check=True)
+    subprocess.run(["git", "branch", "-D", j["branch"]], cwd=world.repo, check=True, capture_output=True)
+    subprocess.run(["git", "update-ref", "-d", f"refs/remotes/origin/{j['branch']}"], cwd=world.repo, check=False)
+
+    world.factory()._ensure_worktree(world.job(job))
+    assert head() == pushed
+    assert (world.repo / ".worktrees" / j["id"] / "pushed.txt").read_text() == "work from the first runner\n"
+
+
+def test_done_on_a_fresh_clone_recreates_the_worktree_instead_of_crashing(world):
+    """The runner that built the job is gone: build.md and the pushed branch exist, the worktree does not."""
+    import shutil
+    import subprocess
+    job = world.start(until="build")
+    world.next(job)
+    world.build(job)
+    j = world.job(job)
+    shutil.rmtree(j["worktree"])
+    subprocess.run(["git", "worktree", "prune"], cwd=world.repo, check=True)
+    subprocess.run(["git", "branch", "-D", j["branch"]], cwd=world.repo, check=True, capture_output=True)
+
+    world.done(job)                                   # used to raise FileNotFoundError from `git status`
+    assert world.job(job)["step"] == "gate"
+    assert Path(j["worktree"]).exists()
+
+
+def test_next_on_a_fresh_clone_recreates_the_worktree(world):
+    import shutil
+    import subprocess
+    job = world.start(until="build")
+    world.next(job)
+    world.build(job)
+    j = world.job(job)
+    shutil.rmtree(j["worktree"])
+    subprocess.run(["git", "worktree", "prune"], cwd=world.repo, check=True)
+
+    world.next(job)
+    assert Path(j["worktree"]).exists()
