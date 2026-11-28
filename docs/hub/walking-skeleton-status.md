@@ -9,10 +9,11 @@ the host CLI (Claude Code) runs the `/mfactory` skill.
 | Item | State |
 | --- | --- |
 | S1 inventory | Done, with unverified cells listed |
-| S2 workflow (`.github/workflows/factory.yml`) | **Smoke mode passes on Actions.** Full `run` mode is written and **never executed**: it needs an API key |
-| S3 state across a human wait | Not started |
-| S4 provider controls | CODEOWNERS and protected paths committed. Ruleset and Actions settings **not applied** (below) |
-| Acceptance (laptop off, issue → PR → human merge) | **Not demonstrated** |
+| S2 workflow (`.github/workflows/factory.yml`) | **Works.** Issue #5 ran intake, spec, build, checks, review and approve unattended for $1.15 and stopped at `ready-to-merge` |
+| S3 state across a human wait | **Works for resume by dispatch.** Job state is saved to a `factory-state` branch and restored; the resume cost $0.09. The `/mfactory` comment trigger is written but **untested** |
+| S4 provider controls | Ruleset on `main` (code-owner review, stale approvals dismissed), CODEOWNERS, protected paths, named human on `ready-to-merge`. Applied by the owner |
+| Acceptance: issue to tested PR, laptop off, human merges | **Demonstrated** on issue #5 (PR #6 merged by hand, job ended `done`) |
+| Not yet shown | Comment-triggered resume; re-labelling creates no duplicate PR; cancel mid-run leaves no unreported side effect; telemetry download and a recorded E2E test |
 
 ## What the smoke run proved (Actions run on `main`, no model call)
 
@@ -83,7 +84,13 @@ the ruleset above: `.github/CODEOWNERS` names a human, and a bot is not a code o
 its approval cannot satisfy the rule. Keep "Workflow permissions" on read-only by default;
 the workflow asks for what it needs.
 
-## Still to do before the acceptance test
+## Findings from the full runs
+
+7. `__pycache__/` left by the tests made the job worktree dirty, so `approve` refused to record APPROVE. Ignore bytecode and set `PYTHONDONTWRITEBYTECODE`.
+8. A job resumed on a fresh checkout rebuilt its branch from base and dropped pushed work. Fixed in Core (`_ensure_worktree` fetches the branch first).
+9. Rulesets, branch protection and the Actions PR setting need a public repo or a paid plan; the session proxy cannot write them.
+
+## Still to do
 
 - Run `mode=run` on issue 1 once the key exists. Record what the headless orchestrator
   actually does: whether it starts agents by name, in parallel, and passes prompts unchanged.
