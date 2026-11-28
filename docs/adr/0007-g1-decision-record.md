@@ -13,7 +13,7 @@ start with only the part it needs, not the plan's full V1.
 
 | Trigger | What we know | Verdict |
 | --- | --- | --- |
-| Several developers or runners racing for issues | One developer, one issue at a time. Runs of one issue are serialised by a concurrency group. Job numbers can collide across simultaneous issues. **Never tried with two.** | Not shown |
+| Several developers or runners racing for issues | Two issues dispatched in the same second ran in parallel. Both saved their state to `factory-state` with no lost update and no push race. **Both claimed job number 002**, as predicted; only the different title slugs kept their branches apart. Both runs then stopped on an out-of-credit API error mid-pipeline, so PRs and approvals were not exercised under concurrency. One developer only | Partly shown: a collision is real, harm not shown |
 | Team limits or budgets that must hold under races | Each run is capped by `--max-budget-usd 5`; runs cost $0.09 to $1.50. No team-wide limit exists or was needed | Not shown |
 | Cross-repo or multi-tracker approval or proposal inbox | One repo, GitHub only. V3 proposals not built | Not shown |
 | Policy pinned and activated centrally across projects | One project. Policy lives in git, protected by CODEOWNERS and a ruleset, and that held | Not shown |
@@ -41,7 +41,7 @@ The skeleton's own acceptance is not complete. Still unshown:
 - Re-labelling creates no duplicate PR.
 - A run cancelled mid-way leaves no unreported side effect. A half-finished step is a known
   hazard: the merge step can succeed on GitHub and fail to record it (ADR 0004).
-- Two issues at once on the same repository.
+- Two issues at once on the same repository, **to completion** (the first attempt ran out of API credit).
 - A recorded real-tool end-to-end test in the repo (the CI run produced a transcript, not a test).
 - Headless behaviour on any adapter other than Claude Code.
 

@@ -31,8 +31,10 @@ infrastructure only for a need that a measured failure shows a primitive cannot 
 4. **Agents run with the job's token.** The runner is ephemeral and holds no production
    credentials, but the agent has shell access and a `contents: write` token. That is
    acceptable for a sandbox and is the main reason to revisit isolation before real use.
-5. **Job numbers are not atomic across issues.** Two simultaneous issues can both claim
-   `001`. Runs of one issue are serialised by the workflow's concurrency group.
+5. **Job numbers are not atomic across issues.** Two issues dispatched together both got
+   job number `002` (observed). Their branches differed only because the title slugs did.
+   Runs of one issue are serialised by the workflow's concurrency group; runs of different
+   issues are not.
 6. **Unexplained approval prompt.** In the first run the builder said it was not
    allowed to run `mfactory checks` although the allowlist covers `mfactory`. Cause not found.
 
