@@ -106,7 +106,8 @@ class Queue:
             "worktree": str(self.cfg.repo / self.cfg["paths"]["worktrees"] / job_id),
             "pr": None, "pr_url": None, "merge_sha": None, "prs": [], "follow_ups": 0,
             "intake": None, "agents": None, "gate": None, "reviews": {},
-            "waiting": None, "consumed": [], "reason": None, "escalated_from": None, "last_file": None,
+            "waiting": None, "responding": None, "consumed": [], "reason": None, "escalated_from": None,
+            "last_file": None,
             "entry_files": {}, "verify": None, "history": [], "cost_usd": None, "cost_by_step": {},
             "plan_by_step": {}, "usage_share_by_step": {},
             "created_at": now(), "finished_at": None,
@@ -164,7 +165,7 @@ class Queue:
     def _reply_note(self: _QueueHost, job: dict[str, Any], step: dict[str, Any], tracker: Tracker,
                     answered: bool) -> str:
         """`a reply is waiting`, who a parked job waits for, or why its tracker could not say."""
-        if answered:
+        if answered or job.get("responding"):
             return "a reply is waiting"
         try:
             if self._find_reply(job, step):

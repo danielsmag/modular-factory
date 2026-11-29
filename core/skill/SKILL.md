@@ -173,6 +173,14 @@ counts. Merging a job's pull request by hand also counts as approving it.
 Whatever the source, the factory records each reply with a short comment where
 it asked, including the user's words when they came from the `answer` command.
 
+A plain comment, one that is not a `/mfactory` command, on a waiting job gets
+an answer. `next` prints `start-agent mfactory-responder` with a `prompt:` and
+`then: done` line. Run it like any other agent. The factory posts the agent's
+reply on the thread. Then `done` prints a `wait` line, because the job keeps
+waiting after a question, or the job moves on, because the comment asked for
+a change. The responder never approves or rejects. Don't answer a person's
+comment yourself.
+
 A rejected job is over. To run its issue again, run `mfactory delete <job>`
 and put the factory's label back on the issue (with a Jira board, move its
 card back to the queue column). `delete` removes the job

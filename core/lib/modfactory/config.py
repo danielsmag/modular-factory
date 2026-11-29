@@ -282,6 +282,7 @@ class Config:
         planner: object = self.data.get("planner")
         if every or not isinstance(planner, dict) or planner.get("enabled", True) is not False:
             keys.append("planner-scan")
+        keys.append("responder")
         return keys
 
     def variants(self, key):
@@ -853,7 +854,7 @@ STEP_KEYS = {
     "checks": {},
     "review": {},
     "human": {"who": a_who, "shows": a_string, "ask": a_string, "pr_ready": a_bool,
-              "replies": one_of("any", "tool")},
+              "replies": one_of("any", "commands", "tool")},
     "merge": {},
     "verify": {"after": one_of("merge", "deploy"), "commands": a_string_list, "agent": a_bool,
                "retries": an_int(0), "on_failure": one_of("comment", "issue", "revert-pr"),

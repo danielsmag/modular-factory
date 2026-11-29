@@ -352,6 +352,7 @@
         "replies": {
           "enum": [
             "any",
+            "commands",
             "tool"
           ]
         }
