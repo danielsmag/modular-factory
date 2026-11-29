@@ -399,6 +399,13 @@ class Factory(Humans, Cards, Scripted, Queue):
             raise Refused("spec.md is missing ## Verify after deploy. Verify is on, so say what to check "
                           "once the change is live.")
 
+    def _spec_versions(self, job: dict[str, Any]) -> int:
+        """How many times a spec agent of this pipe has finished the spec."""
+        steps: dict[str, Any] = self._pipe(job).steps
+        return sum(1 for entry in job["history"]
+                   if entry.get("outcome") == "DONE" and (steps.get(entry["step"]) or {}).get("type") == "agent"
+                   and self._pipe(job).role(entry["step"]) == "spec")
+
     def _prompt(self, job, name, step):
         role = self._pipe(job).role(name) if step["type"] == "agent" else "verify"
         out = self.dir(job) / self.output_file(job, name, step)
@@ -416,10 +423,15 @@ class Factory(Humans, Cards, Scripted, Queue):
             parts.append(f"Checkout of origin/{self.cfg.base}: {self._investigate_path(job)}.")
         elif role == "approve":
             parts.append(f"PR: #{job['pr']}. Final round: {job['round']}.")
-        elif role == "spec" and self._verify_enabled(job):
-            after: str = str(self._pipe(job).steps["verify"].get("after") or "merge")
-            parts.append("Verify is on. spec.md must include a ## Verify after deploy section: "
-                         f"what to run or look at once the change is live (verify runs after {after}).")
+        elif role == "spec":
+            if self._verify_enabled(job):
+                after: str = str(self._pipe(job).steps["verify"].get("after") or "merge")
+                parts.append("Verify is on. spec.md must include a ## Verify after deploy section: "
+                             f"what to run or look at once the change is live (verify runs after {after}).")
+            versions: int = self._spec_versions(job)
+            if versions and (self.dir(job) / "spec.md").exists():
+                parts.append(f"spec.md holds v{versions} of the spec. Rewrite it as v{versions + 1} "
+                             f"and open it with ## Changes since v{versions}.")
         elif role == "verify":
             parts.append(f"PR: #{job['pr']}. Merge commit: {job['merge_sha']}. "
                          f"Checkout of that commit: {self._verify_path(job)}.")

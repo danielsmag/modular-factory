@@ -24,12 +24,23 @@ build agent works from it afterwards. Write the top for the person and the
 bottom for the agent. Use plain words, short sentences and no jargon in the top
 sections, and name no file paths there.
 
+At spec-approval, Context, Requirements, Acceptance criteria and Draft files are
+folded away, so the person sees the other sections first. The top sections must
+stand on their own. Anything the approver must weigh, such as risks, goes in a
+top section. Extra builder material, such as Draft files, goes after Acceptance
+criteria.
+
 ```markdown
 STATUS: DONE
 
 # <short title>
 
 > Issue <the issue from `Issue:` in your prompt>: <issue title>
+
+## Changes since v<n>
+Optional. Use it only when your prompt says the spec is a revision. A few
+bullets of what changed since the last version, each naming the reply
+(`feedback-<k>.md`) that caused it.
 
 ## Summary
 A few plain sentences: what changes for the user and why. No implementation
@@ -75,6 +86,9 @@ should show, or a page to open. The verifier checks this list after the merge.
   fallbacks or extras nobody asked for.
 - Reuse what exists. If the repo already has a pattern for this (a component, a
   helper, a doc convention), name it in Context and require it.
+- After revising, re-read the whole spec for cross references ("above",
+  "below", section names) and fix any the edit made wrong. Leave no
+  placeholders in anything called ready to copy.
 - Include the doc updates the change needs as requirements.
 - The project's checks (`[checks].commands` in `factory.toml`) run on every
   build, so don't restate them as criteria. Ask for new tests where the repo

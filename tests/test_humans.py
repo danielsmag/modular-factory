@@ -21,6 +21,23 @@ def test_approve_from_the_cli_continues_and_removes_the_label(world):
     assert world.job(job)["step"] == "ready-to-merge"
 
 
+def test_a_posted_spec_folds_the_builders_sections_and_a_revision_leads_with_what_changed(world):
+    job = world.start(until="spec", config_text=SPEC_APPROVAL)
+    world.next(job)
+    world.write(job, "spec.md", "STATUS: DONE\n\n# A thing\n\n## Summary\nIt adds a thing.\n\n"
+                                "## Context\nSee the code.\n\n## Requirements\n1. Add it.\n\n"
+                                "## Acceptance criteria\n1. It exists.\n\n## Verify after deploy\n1. Look.\n")
+    world.done(job)
+    asked = world.comments(1)[-1]
+    fold = "<details><summary>Details for the builder</summary>"
+    shown, hidden = asked.split(fold)
+    assert "## Summary" in shown and "## Verify after deploy" in shown and "## Context" not in shown
+    assert "## Context" in hidden and "## Acceptance criteria" in hidden
+    world.answer(job, "changes", "Make it smaller.")
+    prompt = world.next(job)[1]
+    assert "spec.md holds v1" in prompt and "## Changes since v1" in prompt
+
+
 def test_a_failing_label_does_not_lose_the_move_and_the_question_is_posted_once(world):
     world.configure(SPEC_APPROVAL)
     job = world.create(world.issue())
