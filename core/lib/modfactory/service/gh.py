@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+from collections.abc import Sequence
 from typing import Any
 
 from ..util import MARKER, Refused, run
@@ -17,6 +18,11 @@ def marked(comment: dict[str, Any]) -> dict[str, Any]:
     """
     text: str = comment.get("body") or ""
     return dict(comment, factory=text.startswith(MARKER), body=text.removeprefix(MARKER))
+
+
+def _first_line(res: subprocess.CompletedProcess[str]) -> str:
+    lines: list[str] = (res.stderr or res.stdout or "").strip().splitlines()
+    return lines[0] if lines else f"gh exited with code {res.returncode}"
 
 
 class GitHub:
@@ -58,6 +64,69 @@ class GitHub:
 
     def open_prs(self, branch):
         return self.json("pr", "list", "--head", branch, "--state", "open", "--json", "number,url")
+
+    # -- owners: best effort, so each returns warnings and never raises
+
+    def _label_names(self) -> tuple[set[str] | None, str | None]:
+        """The repository's label names, or None and why they could not be listed."""
+        try:
+            res = self.call("label", "list", "--limit", "300", "--json", "name", check=False)
+            if res.returncode != 0:
+                return None, _first_line(res)
+            return {label["name"] for label in json.loads(res.stdout or "[]")}, None
+        except (Refused, ValueError, KeyError, TypeError) as e:
+            return None, str(e)
+
+    def ensure_labels(self, names: list[str], have: set[str] | None = None) -> list[str]:
+        """Create the labels in `names` that the repository lacks. Never `--force`: an existing label stays as it is."""
+        if not names:
+            return []
+        if have is None:
+            have, why = self._label_names()
+            if have is None:
+                return [f"could not list the repository's labels: {why}"]
+        warnings: list[str] = []
+        for name in [n for n in names if n not in have]:
+            try:
+                made = self.call("label", "create", name, "--color", "ededed", "--description",
+                                 "Added by the software factory", check=False)
+                failed: str | None = _first_line(made) if made.returncode != 0 else None
+            except Refused as e:
+                failed = str(e)
+            if failed:
+                warnings.append(f"could not create label {name}: {failed}")
+            else:
+                have.add(name)
+        return warnings
+
+    def add_to(self, kind: str, number: object, labels: Sequence[str] = (), assignees: Sequence[str] = (),
+               reviewers: Sequence[str] = (), create: Sequence[str] = ()) -> list[str]:
+        """Add labels, assignees and reviewers to issue or pr `number`, one `gh` call each.
+
+        Only the labels in `create` (the configured ones) may be created. Any other label the repository lacks
+        is skipped, so a guessed name never becomes a new label on a shared repository.
+        """
+        warnings: list[str] = []
+        if labels:
+            have, why = self._label_names()
+            if have is None:
+                warnings.append(f"could not list the repository's labels: {why}")
+            else:
+                warnings += self.ensure_labels([n for n in labels if n in create], have)
+                for name in [n for n in labels if n not in have and n not in create]:
+                    warnings.append(f"label {name} doesn't exist on the repo; not added")
+                labels = [n for n in labels if n in have]
+        for flag, what, names in (("--add-label", "label", labels), ("--add-assignee", "assignee", assignees),
+                                  ("--add-reviewer", "reviewer", reviewers)):
+            for name in names:
+                try:
+                    res = self.call(kind, "edit", number, flag, name, check=False)
+                    failed: str | None = _first_line(res) if res.returncode != 0 else None
+                except Refused as e:
+                    failed = str(e)
+                if failed:
+                    warnings.append(f"could not add {what} {name} to #{number}: {failed}")
+        return warnings
 
     def comments(self, number) -> list[dict[str, Any]]:
         """The pull request's comments, each saying whether the factory wrote it."""

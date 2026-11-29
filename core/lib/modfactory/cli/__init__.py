@@ -334,7 +334,8 @@ def _issue_command(factory: Factory, args: argparse.Namespace) -> int:
     if what == "show":
         return issues_mod.show_issue(factory, args.issue, args.json)
     if what == "create":
-        return issues_mod.create_issue(factory, args.tracker, " ".join(args.title), _stdin_text(), args.queue)
+        return issues_mod.create_issue(factory, args.tracker, " ".join(args.title), _stdin_text(), args.queue,
+                                       labels=args.label, assignees=args.assignee)
     if what == "comment":
         return issues_mod.comment_issue(factory, args.issue, " ".join(args.text) or _stdin_text())
     if what == "move":

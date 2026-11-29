@@ -6,6 +6,7 @@ changed board takes.
 """
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -282,7 +283,8 @@ class JiraTracker(OneTracker):
             self._project = project
         return self._project
 
-    def create_issue(self, title: str, body: str, queue: bool = False) -> str:
+    def create_issue(self, title: str, body: str, queue: bool = False, labels: Sequence[str] = (),
+                     assignees: Sequence[str] = ()) -> str:
         created: dict[str, Any] = self.api.post("/rest/api/3/issue", {"fields": {
             "project": {"key": self._project_key()}, "summary": title,
             "description": adf.from_markdown(body), "issuetype": {"name": self.issue_type}}})
@@ -294,6 +296,9 @@ class JiraTracker(OneTracker):
             except Refused as error:
                 raise Refused(f"{key} was created, but its card is not in the queue: {error}") from None
         return self._url(key)
+
+    def assign(self, key: Key, login: str) -> str | None:
+        return None
 
     def open_issues(self, mine: bool = False) -> list[dict[str, Any]]:
         """The board's cards that are not done, in any column."""

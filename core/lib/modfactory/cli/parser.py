@@ -21,7 +21,7 @@ run jobs (the orchestrator skill uses these)
 manage your own issues (no job is started)
   issue list [--tracker T] [--mine] [--json]
   issue show <issue> [--json]
-  issue create <title> [--tracker T] [--queue]   its text is read from standard input
+  issue create <title> [--tracker T] [--queue] [--label L] [--assignee A]   text on standard input
   issue comment <issue>     the comment is read from standard input
   issue move <issue> <status> | issue close <issue> [--not-planned]
   issue guide [--json]      the skills and rules to follow when managing issues
@@ -177,6 +177,10 @@ def parser() -> argparse.ArgumentParser:
     issue_create.add_argument("--tracker", choices=config.TRACKER_KINDS,
                               help="with two trackers, where to open it; the first in [tracker].kind otherwise")
     issue_create.add_argument("--queue", action="store_true", help="also put it in the factory's queue, as `file` does")
+    issue_create.add_argument("--label", action="append", default=[],
+                              help="a label, added to [issues].labels; repeatable. Not created when missing")
+    issue_create.add_argument("--assignee", action="append", default=[],
+                              help='a login, or a Jira account id, added to [issues].assignees; "@me" is you')
     issue_create.add_argument("title", nargs="+")
     issue_comment: argparse.ArgumentParser = issue_sub.add_parser(
         "comment", help="post your comment on an issue; its text is read from standard input")

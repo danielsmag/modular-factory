@@ -185,6 +185,10 @@ def main(argv):
                     sys.exit("stub gh: label not on issue")
                 names.remove(named["remove-label"])
             issue["labels"] = [{"name": n} for n in names]
+            if "add-assignee" in named:
+                who = state["user"] if named["add-assignee"] == "@me" else named["add-assignee"]
+                if who not in [a["login"] for a in issue.setdefault("assignees", [])]:
+                    issue["assignees"].append({"login": who})
         elif action == "close":
             issue = state["issues"][pos[0]]
             if issue["state"] != "OPEN":
@@ -217,6 +221,13 @@ def main(argv):
                 comment(state, pr, body_of(named))
             elif action == "ready":
                 pr["isDraft"] = False
+            elif action == "edit":
+                for flag, field, entry in (("add-label", "labels", lambda x: {"name": x}),
+                                           ("add-assignee", "assignees", lambda x: {"login": x}),
+                                           ("add-reviewer", "reviewRequests",
+                                            lambda x: {"slug": x} if "/" in x else {"login": x})):
+                    if flag in named and entry(named[flag]) not in pr.setdefault(field, []):
+                        pr[field].append(entry(named[flag]))
             elif action == "close":
                 pr["state"] = "CLOSED"
             elif action == "merge":

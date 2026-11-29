@@ -7,6 +7,7 @@ A call that takes an issue's key goes to that issue's tracker. What differs per 
 such as `pr_threads` or `operator()`, is not here: a call site asks `of(key)` for the job's own tracker.
 """
 
+from collections.abc import Sequence
 from itertools import zip_longest
 from typing import Any
 
@@ -167,8 +168,12 @@ class Trackers:
     def dequeue(self, key: Key) -> None:
         self.of(key).dequeue(key)
 
-    def create_issue(self, title: str, body: str, queue: bool = False) -> str:
-        return self.primary.create_issue(title, body, queue=queue)
+    def create_issue(self, title: str, body: str, queue: bool = False, labels: Sequence[str] = (),
+                     assignees: Sequence[str] = ()) -> str:
+        return self.primary.create_issue(title, body, queue=queue, labels=labels, assignees=assignees)
+
+    def assign(self, key: Key, login: str) -> str | None:
+        return self.of(key).assign(key, login)
 
     def close_issue(self, key: Key, reason: str = "completed") -> bool:
         return self.of(key).close_issue(key, reason)

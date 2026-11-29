@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from typing import Any
 
 from ... import board, config
@@ -179,7 +180,8 @@ class AcliJiraTracker(JiraTracker):
         """acli's link command is not one the factory relies on, so the relation is said in a comment."""
         self.comment(key, f"{RELATION_TEXT[relation]} {other}")
 
-    def create_issue(self, title: str, body: str, queue: bool = False) -> str:
+    def create_issue(self, title: str, body: str, queue: bool = False, labels: Sequence[str] = (),
+                     assignees: Sequence[str] = ()) -> str:
         res = self._with_file(adf.from_markdown(body), "jira", "workitem", "create", "--summary", title,
                               "--project", self._project_key(), "--type", self.issue_type, "--json",
                               flag="--description-file")

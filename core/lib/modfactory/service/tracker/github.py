@@ -3,10 +3,12 @@
 import json
 import os
 import re
+from collections.abc import Sequence
 from subprocess import CompletedProcess
 from typing import Any
 
 from ...util import MARKER, Refused
+from .. import owners
 from ..gh import GitHub, marked
 from .base import RELATION_TEXT, Key, OneTracker, Who
 
@@ -35,16 +37,21 @@ class GitHubTracker(OneTracker):
     # GitHub issues have no board.
     drag_answers = False
 
-    def __init__(self, gh: GitHub, labels: dict[str, str], issue_link: str = "refs"):
+    def __init__(self, gh: GitHub, labels: dict[str, str], issue_link: str = "refs",
+                 issue_labels: Sequence[str] = (), issue_assignees: Sequence[str] = ()):
         self.gh = gh
         self.labels = labels
         self.issue_link = issue_link
+        # `[issues]`: what every issue the factory opens carries.
+        self.issue_labels: list[str] = list(issue_labels)
+        self.issue_assignees: list[str] = list(issue_assignees)
         self._operator: str | None = None
         self._writers: dict[str, bool] = {}
 
     @classmethod
     def from_config(cls, cfg, gh: GitHub) -> "GitHubTracker":
-        return cls(gh, cfg["labels"], cfg["project"].get("issue_link", "refs"))
+        return cls(gh, cfg["labels"], cfg["project"].get("issue_link", "refs"),
+                   owners.issue_labels(cfg, "github"), owners.issue_assignees(cfg, "github"))
 
     # -- keys
 
@@ -61,7 +68,7 @@ class GitHubTracker(OneTracker):
 
     def issue(self, key: Key) -> dict[str, Any]:
         found: dict[str, Any] = self.gh.json("issue", "view", key, "--json",
-                                             "number,title,body,author,labels,state,url,comments")
+                                             "number,title,body,author,assignees,labels,state,url,comments")
         found["comments"] = [marked(c) for c in found["comments"]]
         return found
 
@@ -112,10 +119,20 @@ class GitHubTracker(OneTracker):
     def dequeue(self, key: Key) -> None:
         self._label(key, remove=self.labels["queue"])
 
-    def create_issue(self, title: str, body: str, queue: bool = False) -> str:
+    def create_issue(self, title: str, body: str, queue: bool = False, labels: Sequence[str] = (),
+                     assignees: Sequence[str] = ()) -> str:
         label_args: list[str] = ["--label", self.labels["queue"]] if queue else []
-        return self.gh.call("issue", "create", "--title", title, *label_args, "--body-file", "-",
-                            input=body).stdout.strip()
+        url: str = self.gh.call("issue", "create", "--title", title, *label_args, "--body-file", "-",
+                                input=body).stdout.strip()
+        people, warnings = owners.resolve_me(owners.merged(self.issue_assignees, assignees), self.operator)
+        warnings += self.gh.add_to("issue", url.rsplit("/", 1)[-1], labels=owners.merged(self.issue_labels, labels),
+                                   assignees=people, create=self.issue_labels)
+        owners.warn(warnings)
+        return url
+
+    def assign(self, key: Key, login: str) -> str | None:
+        warnings: list[str] = self.gh.add_to("issue", key, assignees=[login])
+        return warnings[0] if warnings else None
 
     def close_issue(self, key: Key, reason: str = "completed") -> bool:
         """Close the issue as `completed` or `not planned`. False when it was already closed."""
