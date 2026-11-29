@@ -170,6 +170,8 @@ the column of the outcome they mean; a card moved anywhere else is moved back
 with a comment that says why. A step
 with `replies = "tool"` ignores those comments; only the `answer` command
 counts. Merging a job's pull request by hand also counts as approving it.
+Whatever the source, the factory records each reply with a short comment where
+it asked, including the user's words when they came from the `answer` command.
 
 A rejected job is over. To run its issue again, run `mfactory delete <job>`
 and put the factory's label back on the issue (with a Jira board, move its

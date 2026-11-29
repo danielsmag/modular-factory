@@ -569,6 +569,24 @@ The word after `/mfactory` is the outcome's name in lower case, so a step with
   step's `MERGED` edge, including when that step is off. On the default path
   this does not sync the base branch or run the checks again.
 
+Every reply is recorded where the question was asked, whether it came from the
+coding tool, a comment or a card move. The factory posts a short comment
+before the job moves on, so the issue or pull request tells the whole story:
+
+```text
+### Factory: reply recorded
+
+Changes requested by @ada at `spec-approval`:
+
+> Check only the last 7 days.
+
+Next step: `spec`.
+```
+
+The person's words are quoted only when they came from the coding tool. Words
+from a comment are already on the thread. A rejection is not recorded twice:
+the `rejected` comment already names who rejected the job and why.
+
 ## Validation after merge or deploy
 
 `ready-to-verify` sits between merge and verify. It ships off, so a merge still
