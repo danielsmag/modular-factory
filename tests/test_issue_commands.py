@@ -69,7 +69,7 @@ def test_list_shows_every_open_github_issue_and_mine(world):
 
 def test_list_on_jira_skips_done_cards_and_names_the_job(world):
     jira = world.use_jira()
-    queued = jira.ticket("Queued")
+    queued = jira.ticket("Queued", assignee="alice")  # assigned already, so starting its job keeps it so
     jira.ticket("Backlog card", status="Backlog", assignee="op")
     jira.ticket("Finished", status="Done")
     job = world.create(queued)
