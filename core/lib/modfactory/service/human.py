@@ -5,16 +5,26 @@ from collections.abc import Callable
 from typing import Any
 
 from .. import config, graph
-from ..util import Refused, body, now
+from ..util import Refused, body, now, quote
 from .tracker.base import Tracker
 
 COMMAND = re.compile(r"\s*/(?:m)?factory[ \t]+([a-z][a-z-]*)\b[ \t]*(.*)", re.S)
 NEEDS_TEXT = {"CHANGES", "FEEDBACK", "REJECT", "ANSWER"}
+NOTE_HEADING = "### Factory: the card was moved back"
+REPLY_HEADING = "### Factory: reply recorded"
+# How each outcome's reply is told on the thread. Any other outcome reads "<who> replied <OUTCOME> at <step>".
+REPLY_LEADS: dict[str, str] = {
+    "APPROVE": "Approved by {who} at `{step}`",
+    "CHANGES": "Changes requested by {who} at `{step}`",
+    "FEEDBACK": "Feedback from {who} at `{step}`",
+    "ANSWER": "Answer from {who} taken at `{step}`",
+}
 
 
-def _is_note(comment: dict[str, Any]) -> bool:
-    """A factory comment about a card it moved back, which asks nobody anything. See `cards.py`."""
-    return str(comment.get("body") or "").lstrip().startswith("### Factory: the card was moved back")
+def is_note(comment: dict[str, Any]) -> bool:
+    """A factory comment that tells what happened (a card moved back, a reply recorded). It asks nobody anything."""
+    text: str = str(comment.get("body") or "").lstrip()
+    return bool(comment.get("factory")) and text.startswith((NOTE_HEADING, REPLY_HEADING))
 
 
 def _at(login: str, name: str | None = None) -> str:
@@ -162,8 +172,8 @@ class Humans:
             threads.append(("pr", job["pr"]))
         for kind, number in threads:
             comments = self.gh.comments(number) if kind == "pr" else self.tracker.comments(number)
-            # The question is the factory's last comment that is not a note about a card it moved back.
-            asked = [i for i, c in enumerate(comments) if c["factory"] and not _is_note(c)]
+            # The question is the factory's last comment that is not a note (a card moved back, a reply recorded).
+            asked = [i for i, c in enumerate(comments) if c["factory"] and not is_note(c)]
             if not asked:
                 continue
             for c in comments[asked[-1] + 1:]:
@@ -204,7 +214,28 @@ class Humans:
             job["taken"], job["gate_failed"] = {}, False  # a person's feedback gives a fresh budget
         if outcome != "REJECT":
             target = self._ready_target(job, step["on"][outcome]["to"])
+        # Words from a comment are already on the thread. Words from the CLI are not, except an answer.
+        quoted: str = text if comment_id is None and outcome != "ANSWER" else ""
+        self._echo_reply(job, name, outcome, who, quoted, target)
         return self._move(job, outcome, reason, to=target)
+
+    def _echo_reply(self, job, name, outcome, who, quoted, to):
+        """Say on the thread that asked who replied what and where the job goes next.
+
+        Posted before the job moves, so the next step's question comes after it. A job that ends rejected gets
+        the rejected comment instead, which already names who rejected it and why.
+        """
+        landed, _ = graph.resolve(self._pipe(job).steps, self._edge_target(job, name, outcome, to)[0])
+        if landed == "rejected":
+            return
+        lead: str = REPLY_LEADS.get(outcome, "{who} replied " + outcome + " at `{step}`").format(who=who, step=name)
+        parts: list[str] = [REPLY_HEADING, f"{lead}:\n\n{quote(quoted)}" if quoted else f"{lead}."]
+        parts.append(f"Next step: `{landed}`.")
+        text: str = "\n\n".join(parts)
+        if (job.get("waiting") or {}).get("asked_on") == "pr" and job["pr"]:
+            self.gh.comment(job["pr"], text)
+        else:
+            self.tracker.comment(job["issue"], text)
 
     def _ready_target(self, job, target):
         """A job with no spec can't go to a step that builds on one: send it back where it came from."""

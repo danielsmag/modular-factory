@@ -41,6 +41,23 @@ def test_changes_need_words_and_reach_the_spec_writer(world):
     assert "@operator replied CHANGES at the spec-approval step: read feedback-1.md" in prompt
 
 
+def test_every_reply_is_recorded_on_the_issue_before_the_next_question(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    world.answer(job, "changes", "Check only the last 7 days.")      # from the CLI: the words are quoted
+    assert world.comments(1)[-1] == (f"{MARKER}\n### Factory: reply recorded\n\nChanges requested by @operator "
+                                     "at `spec-approval`:\n\n> Check only the last 7 days.\n\nNext step: `spec`.")
+    world.next(job)
+    world.spec(job)
+    world.done(job)                                                  # asks for approval again
+    world.comment(1, "/mfactory approve", "maintainer")
+    assert world.next(job)[0] == f"{job} #1: spec-approval APPROVE -> build"
+    asked_again, reply, recorded = world.comments(1)[-3:]
+    assert asked_again.startswith(f"{MARKER}\n### Factory: approve the spec before it is built")
+    assert reply == "/mfactory approve"
+    assert recorded == (f"{MARKER}\n### Factory: reply recorded\n\n"
+                        "Approved by @maintainer at `spec-approval`.\n\nNext step: `build`.")
+
+
 def test_an_outcome_the_step_lacks_is_refused(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     with pytest.raises(Refused, match=r"spec-approval takes: APPROVE, CHANGES, REJECT \(not FEEDBACK\)"):
@@ -122,7 +139,8 @@ def test_the_operator_can_answer_for_the_author(world):
     world.intake(job, decision="NEEDS-INFO")
     world.done(job)
     world.answer(job, "answer", "Use the first.")
-    assert world.comments(number)[-1] == "Use the first."
+    assert world.comments(number)[-2:] == ["Use the first.", f"{MARKER}\n### Factory: reply recorded\n\n"
+                                           "Answer from @operator taken at `ask-author`.\n\nNext step: `intake`."]
     assert world.job(job)["step"] == "intake"
 
 
