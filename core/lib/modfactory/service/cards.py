@@ -7,15 +7,8 @@ from typing import Any
 
 from .. import board, graph
 from ..util import FactoryError, Refused
-from .human import COMMAND, NEEDS_TEXT
+from .human import COMMAND, NEEDS_TEXT, NOTE_HEADING, is_note
 from .tracker.base import LABELS, Tracker, key_kind
-
-NOTE_HEADING = "### Factory: the card was moved back"
-
-
-def is_note(comment: dict[str, Any]) -> bool:
-    """A factory comment that explains a card it moved back. It is not a question to a person."""
-    return bool(comment.get("factory")) and str(comment.get("body") or "").lstrip().startswith(NOTE_HEADING)
 
 
 def _same(a: str, b: str) -> bool:

@@ -275,21 +275,26 @@ class Factory(Humans, Cards, Scripted, Queue):
         if step["type"] == "agent" and self._pipe(job).role(name) == "post-debug":
             self._remove_worktree(self._investigate_path(job))
 
-    def _move(self, job, outcome, reason=None, to=None):
-        """Leave the current step by `outcome`'s edge, or to the escalation step when its max is used up."""
-        name = job["step"]
+    def _edge_target(self, job, name, outcome, to=None):
+        """Where `outcome` leaves step `name` for, and why when its edge's max is used up. Changes nothing."""
         step = self._pipe(job).steps[name]
         edge = step["on"].get(outcome)
         if edge is None:
             raise Refused(f"{name} has no edge for {outcome}. Its outcomes: {', '.join(step['on'])}")
+        if "max" in edge and job["taken"].get(f"{name}.{outcome}", 0) >= edge["max"]:
+            return self._pipe(job)["run"]["escalate_to"], f"[steps.{name}].on.{outcome} max = {edge['max']} reached"
+        return to or edge["to"], None
+
+    def _move(self, job, outcome, reason=None, to=None):
+        """Leave the current step by `outcome`'s edge, or to the escalation step when its max is used up."""
+        name = job["step"]
+        step = self._pipe(job).steps[name]
+        target, limit_reason = self._edge_target(job, name, outcome, to)
+        escalate = self._pipe(job)["run"]["escalate_to"]
         key = f"{name}.{outcome}"
         for other in [k for k in job["taken"] if k.split(".")[0] == name and k != key]:
             del job["taken"][other]  # a different outcome ends the run of repeats
-        escalate, target, limit_reason = self._pipe(job)["run"]["escalate_to"], to or edge["to"], None
-        if "max" in edge and job["taken"].get(key, 0) >= edge["max"]:
-            target = escalate
-            limit_reason = f"[steps.{name}].on.{outcome} max = {edge['max']} reached"
-        else:
+        if not limit_reason:
             job["taken"][key] = job["taken"].get(key, 0) + 1
         prior: dict[str, Any] = {
             "type": step["type"], "round": job["round"], "attempt": job["attempt"],
