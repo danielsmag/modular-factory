@@ -12,11 +12,11 @@ import urllib.request
 from collections.abc import Callable
 from pathlib import Path
 
-from . import checks, config, graph, pipelines
+from . import config, graph, pipelines
 from . import sync as syncer
 from .service import tracker as trackers
 from .store import Store
-from .util import CORE, SOURCE_REPO, ConfigError, FactoryError, Refused, run, tail, version
+from .util import CORE, SOURCE_REPO, ConfigError, FactoryError, Refused, run, version
 
 ITEMS = ["bin", "lib", "roles", "skill", "defaults.toml", "pipes", "schema", "templates", "VERSION"]
 TEMPLATE: Path = CORE / "templates" / "factory.toml"
@@ -363,8 +363,11 @@ def _version(command):
     return out[0] if out else ""
 
 
-def doctor(repo, run_checks=True, say=print):
-    """Check everything a run depends on. Returns the number of failures."""
+def doctor(repo, say=print):
+    """Check everything a run depends on. Returns the number of failures.
+
+    Does not run `[checks].commands`. The gate still does. An empty list fails.
+    """
     repo = Path(repo)
     failures = 0
 
@@ -510,33 +513,9 @@ def doctor(repo, run_checks=True, say=print):
     # the tracker: on GitHub, its labels
     trackers.make(cfg).doctor(ok, warn, fail)
 
-    # checks on the base branch
-    commands = cfg["checks"]["commands"]
-    if not commands:
+    # The gate runs [checks].commands. Doctor only requires that the list is set.
+    if not cfg["checks"]["commands"]:
         fail("[checks].commands is empty, so nothing proves a build works. Run `/mfactory setup`.")
-    elif not run_checks:
-        warn("the checks were not run (--skip-checks)")
-    elif failures:
-        warn("the checks were not run, because of the failures above")
-    else:
-        say(f"...   running the checks on origin/{base}")
-        with tempfile.TemporaryDirectory() as tmp:
-            tree = Path(tmp) / "base"
-            added = run(["git", "worktree", "add", "--detach", str(tree), f"origin/{base}"], cwd=repo, check=False)
-            if added.returncode != 0:
-                fail(f"could not check out origin/{base}: {added.stderr.strip()}")
-            else:
-                try:
-                    code, log, seconds = checks.run_commands(
-                        commands, tree, checks.command_env(cfg, "doctor"), cfg["checks"]["timeout_minutes"])
-                finally:
-                    run(["git", "worktree", "remove", "--force", str(tree)], cwd=repo, check=False)
-                    run(["git", "worktree", "prune"], cwd=repo, check=False)
-                if code == 0:
-                    ok(f"the checks pass on origin/{base} ({seconds}s)")
-                else:
-                    fail(f"the checks fail on origin/{base} (exit {code}), so every job would fail:")
-                    say("\n".join("      " + line for line in tail(log, 15).splitlines()))
 
     say("")
     say("Everything a run needs is in place." if not failures else f"{failures} problem(s) to fix.")

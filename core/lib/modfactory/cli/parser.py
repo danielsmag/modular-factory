@@ -63,7 +63,7 @@ def parser() -> argparse.ArgumentParser:
     sync.add_argument("--check", action="store_true", help="change nothing; exit 1 if anything is out of date")
     doctor: argparse.ArgumentParser = sub.add_parser("doctor", help="check that everything a run needs is in place")
     doctor.add_argument("--skip-checks", action="store_true",
-                        help="don't run [checks].commands on the base branch")
+                        help="accepted and ignored; doctor does not run [checks].commands")
     upgrade: argparse.ArgumentParser = sub.add_parser(
         "upgrade", help="upgrade the global CLI and every installed project")
     upgrade.add_argument("--version", default="latest", dest="ref",
