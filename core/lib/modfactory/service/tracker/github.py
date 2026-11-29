@@ -185,11 +185,18 @@ class GitHubTracker(OneTracker):
         self._label(key, remove=flag)
 
     def _label(self, key: Key, add: str | None = None, remove: str | None = None) -> None:
-        """Labels are bookkeeping, so a label that is already gone is not an error."""
-        if add:
-            self.gh.call("issue", "edit", key, "--add-label", add)
-        if remove:
-            self.gh.call("issue", "edit", key, "--remove-label", remove, check=False)
+        """Labels are bookkeeping, so a label that is already gone, or a `gh` call that fails, is not an error.
+
+        A move posts its question before it labels the issue and saves the job after both. A label that raised
+        would lose the move, and the retry would post the question again.
+        """
+        try:
+            if add:
+                self.gh.call("issue", "edit", key, "--add-label", add, check=False)
+            if remove:
+                self.gh.call("issue", "edit", key, "--remove-label", remove, check=False)
+        except Refused:  # `gh` timed out
+            pass
 
     # -- the board: GitHub issues have none
 
