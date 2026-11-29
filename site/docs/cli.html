@@ -23,7 +23,7 @@
   </div>
   <div class="def">
     <div class="def-h"><code>doctor</code> <span class="chip">--skip-checks</span></div>
-    <p>Check that everything a run needs is in place, including the checks on a clean copy of the base branch. <code>--skip-checks</code> leaves that run out.</p>
+    <p>Check that everything a run needs is in place. Does not run <code>[checks].commands</code>; the gate step still does. <code>--skip-checks</code> is accepted and ignored.</p>
   </div>
   <div class="def">
     <div class="def-h"><code>upgrade</code> <span class="chip">--version</span> <span class="chip">--source</span> <span class="chip">--self</span> <span class="chip">--all</span></div>

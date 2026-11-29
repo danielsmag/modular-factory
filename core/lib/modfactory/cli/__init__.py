@@ -685,7 +685,7 @@ def run(args: argparse.Namespace) -> int:
     if command == "status":
         return status(repo)
     if command == "doctor":
-        return 1 if install.doctor(repo, run_checks=not args.skip_checks) else 0
+        return 1 if install.doctor(repo) else 0
 
     if command == "migrate":
         return migrate_layout(repo) if args.what == "layout" else migrate_pipelines(repo)

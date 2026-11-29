@@ -237,16 +237,14 @@ ok    generated agent and skill files match factory/factory.toml
 ok    origin/main can be fetched
 ok    .factory/jobs/ is ignored by git
 ok    GitHub labels exist
-...   running the checks on origin/main
-ok    the checks pass on origin/main (41s)
 
 Everything a run needs is in place.
 ```
 
 The version numbers above are examples.
 
-It runs your checks on a clean copy of the base branch, which can take as long
-as your CI. Pass `--skip-checks` to leave that out.
+Doctor does not run `[checks].commands`. The gate step still runs them in the
+job's worktree. `--skip-checks` is accepted and ignored.
 
 | It reports | What to do |
 | --- | --- |
@@ -255,7 +253,6 @@ as your CI. Pass `--skip-checks` to leave that out.
 | Generated files differ from `factory/factory.toml` | Run `.factory/bin/mfactory sync`. Edit `factory/factory.toml`, never the generated files. |
 | `factory/factory.toml and .factory/ aren't on origin/<base> yet` | Commit and push them. Jobs build from that branch. A personal install does not report this: those files are listed in `.git/info/exclude`. |
 | `factory/factory.toml and .factory/ are ignored in this checkout` | Expected after `mfactory install --personal`. Worktrees from `origin/<base>` do not contain the factory. |
-| The checks fail on the base branch | Fix the base branch first. Otherwise every job fails for a reason it did not cause. |
 | A label is missing | `mfactory install` creates them. It needs write access to the repository. |
 | `<tool> isn't on PATH` | A warning only. It is fine if you run the tool as an app. |
 
