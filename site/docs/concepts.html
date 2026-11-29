@@ -50,7 +50,8 @@ $ .factory/bin/mfactory done 004-dark-mode
   <h2 id="a-jobs-folder">A job's folder</h2>
   <p>Each job has a folder, <code>.factory/jobs/&lt;id&gt;/</code>, in the main checkout. Git ignores it. The branch is <code>{branch_prefix}&lt;id&gt;</code> (default <code>factory/&lt;id&gt;</code>), in a worktree at <code>.worktrees/&lt;id&gt;</code>. A revert branch is <code>{branch_prefix}revert-&lt;id&gt;</code>.</p>
   <pre data-lang="text"><code>job.json                  state: step, history, counts, pull request
-issue.md                  the issue and its comments, as quoted data
+issue.md                  the issue and its comments, as quoted data, refreshed
+                          each time an agent step starts
 intake.md  spec.md  build.md  decision.md  verify.md
 progress.md               notes from a build attempt that stopped early
 feedback-1.md             what a person asked for

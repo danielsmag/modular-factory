@@ -19,7 +19,7 @@ from .scripted import Scripted
 from .service import GitHub, Humans
 from .service import tracker as trackers
 from .service.cards import Cards
-from .service.human import STATUS_HEADING, footer, heading
+from .service.human import STATUS_HEADING, feedback_numbers, footer, heading
 from .store import Store
 from .telemetry.observe import Observer
 from .util import Refused, body, first_line, header, now, quote, quoted_data_notice, run, section
@@ -145,6 +145,8 @@ class Factory(Humans, Cards, Scripted, Queue):
             if kind == "agent" and role == "build":
                 self._start_build(job)
             job["head_at_entry"] = self.git(job, "rev-parse", "HEAD").stdout.strip()
+        if kind in AGENT_TYPES and not (kind == "agent" and role == "intake"):
+            self._refresh_issue_md(job)
         found = {rel: self.signature(job, rel) for rel in self._expected_files(job, target, step)}
         job["entry_files"] = {rel: sig for rel, sig in found.items() if sig}
         job["plan_at_entry"] = plan_usage.read() if kind in AGENT_TYPES and plan_usage.wired(self.cfg) else None
@@ -186,6 +188,13 @@ class Factory(Humans, Cards, Scripted, Queue):
             (d / "intake.md").rename(d / f"intake-{k}.md")
         job["intake"] = None
         self._write_issue_md(job)
+
+    def _refresh_issue_md(self, job: dict[str, Any]) -> None:
+        """Rewrite issue.md with the comments so far. A tracker that will not answer keeps the old file."""
+        try:
+            self._write_issue_md(job)
+        except Refused as error:
+            self.say(f"note: issue.md was not refreshed: {error}")
 
     def _start_build(self, job):
         """A failing gate retries inside the round; anything else starts a new round."""
@@ -449,7 +458,8 @@ class Factory(Humans, Cards, Scripted, Queue):
             versions: int = self._spec_versions(job)
             if versions and (self.dir(job) / "spec.md").exists():
                 parts.append(f"spec.md holds v{versions} of the spec. Rewrite it as v{versions + 1} "
-                             f"and open it with ## Changes since v{versions}.")
+                             f"and open it with ## Changes since v{versions}. Start from v{versions}: keep "
+                             "everything an earlier feedback asked for unless a later one overrides it.")
         elif role == "verify":
             parts.append(f"PR: #{job['pr']}. Merge commit: {job['merge_sha']}. "
                          f"Checkout of that commit: {self._verify_path(job)}.")
@@ -463,6 +473,10 @@ class Factory(Humans, Cards, Scripted, Queue):
         parts.append(f"Write: {out}.")
         parts += job["handoff"]
         parts += self._context_line(job)
+        feedback: list[str] = [f"feedback-{k}.md" for k in feedback_numbers(self.dir(job))]
+        if feedback:
+            parts.append(f"Feedback from people on this job: read {', '.join(feedback)}. A later one overrides an "
+                         "earlier one only where they disagree; all come before the spec and the reviews.")
         note: str | None = self._progress_note(job, role)
         if note:
             parts.append(note)
@@ -1037,7 +1051,8 @@ class Factory(Humans, Cards, Scripted, Queue):
         job["taken"], job["gate_failed"], job["escalated_from"] = {}, False, None
         reason: str = f"Moved by {self._operator(job)}" + (f": {note}" if note else "")
         if note:
-            job["handoff"].append(f"A person moved this job to {target}: {note}")
+            rel: str = self._write_feedback(job, self._operator(job), f"moving the job from {old} to {target}", note)
+            job["handoff"].append(f"A person moved this job to {target}: {note} (saved as {rel})")
         entry: dict[str, Any] = {"step": old, "outcome": "MOVED-BY-HAND", "entered_at": job["entered_at"],
                                  "entered_seq": job.get("entry_seq"),
                                  "at": now(), "reason": reason}

@@ -387,6 +387,20 @@ def test_a_comment_posted_while_a_job_runs_reaches_the_next_agents_once(world):
     assert not (world.dir(job) / "new-comments-2.md").exists()
 
 
+def test_a_move_back_to_spec_keeps_every_earlier_feedback_and_the_new_comments(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    world.answer(job, "changes", "Add the battery yaml.")
+    world.next(job)
+    world.spec(job)
+    world.done(job)
+    world.answer(job, "approve")
+    world.comment(1, "Compare the view, not the table.", "alice")
+    world.factory().move(job, "spec", "Use only 3 columns.")
+    assert (world.dir(job) / "feedback-2.md").read_text().endswith("Use only 3 columns.\n")
+    assert "read feedback-1.md, feedback-2.md" in " ".join(world.next(job))
+    assert "> Compare the view, not the table." in (world.dir(job) / "issue.md").read_text()
+
+
 def test_move_out_of_escalated_starts_a_fresh_budget(world):
     job = world.start(until="build", config_text="[steps.review]\non = { CHANGES = { max = 0 } }\n")
     world.play(job, until="review")
