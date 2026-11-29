@@ -13,6 +13,7 @@ from typing import Any
 from ... import board
 from ...config import all_steps
 from ...util import Refused
+from .. import owners
 from . import adf
 from .base import JIRA_KEY, RELATION_TEXT, Key, OneTracker, Who
 from .jira_api import Client
@@ -133,7 +134,10 @@ class JiraTracker(OneTracker):
 
     def __init__(self, settings: dict[str, Any], client: Client | None = None,
                  steps: dict[str, Any] | None = None, start: str = "", escalate: str = "",
-                 repo: Path | None = None):
+                 repo: Path | None = None, issue_labels: Sequence[str] = (), issue_assignees: Sequence[str] = ()):
+        # `[issues]`: what every issue the factory files carries. Jira labels need no creating.
+        self.issue_labels: list[str] = list(issue_labels)
+        self.issue_assignees: list[str] = list(issue_assignees)
         # The pipeline, for reports that compare the board with it.
         self.steps: dict[str, Any] = steps or {}
         self.start: str = start
@@ -156,7 +160,8 @@ class JiraTracker(OneTracker):
     @classmethod
     def from_config(cls, cfg, gh=None) -> "JiraTracker":
         return cls(cfg["tracker"]["jira"], steps=all_steps(cfg), start=cfg["run"]["start"],
-                   escalate=cfg["run"]["escalate_to"], repo=cfg.repo)
+                   escalate=cfg["run"]["escalate_to"], repo=cfg.repo,
+                   issue_labels=owners.issue_labels(cfg, "jira"), issue_assignees=owners.issue_assignees(cfg, "jira"))
 
     # -- keys
 
@@ -289,6 +294,8 @@ class JiraTracker(OneTracker):
             "project": {"key": self._project_key()}, "summary": title,
             "description": adf.from_markdown(body), "issuetype": {"name": self.issue_type}}})
         key: str = created["key"]
+        owners.warn(self._own(key, owners.merged(self.issue_labels, labels),
+                              owners.merged(self.issue_assignees, assignees)))
         if queue:
             target: str = board.queue_statuses(self.columns)[0]
             try:
@@ -297,7 +304,38 @@ class JiraTracker(OneTracker):
                 raise Refused(f"{key} was created, but its card is not in the queue: {error}") from None
         return self._url(key)
 
+    def _own(self, key: str, labels: list[str], assignees: list[str]) -> list[str]:
+        """Labels and the assignee on an issue the factory just filed. Best effort: returns what was not set.
+
+        They are set after the issue exists, so a bad label or account never costs the issue itself.
+        """
+        people, warnings = owners.resolve_me(assignees, self.operator)
+        if labels:
+            problem: str | None = self._add_labels(key, labels)
+            if problem:
+                warnings.append(f"could not add labels {', '.join(labels)} to {key}: {problem}")
+        if len(people) > 1:
+            warnings.append(f"Jira takes one assignee; {', '.join(people[1:])} not assigned to {key}")
+        if people:
+            problem = self.assign(key, people[0])
+            if problem:
+                warnings.append(problem)
+        return warnings
+
+    def _add_labels(self, key: str, labels: list[str]) -> str | None:
+        try:
+            self.api.request("PUT", f"/rest/api/3/issue/{key}", body={"update": {"labels": [
+                {"add": label} for label in labels]}})
+        except Refused as e:
+            return str(e)
+        return None
+
     def assign(self, key: Key, login: str) -> str | None:
+        """Assign the issue to the account id `login`."""
+        try:
+            self.api.request("PUT", f"/rest/api/3/issue/{key}/assignee", body={"accountId": login})
+        except Refused as e:
+            return f"could not assign {key} to {login}: {e}"
         return None
 
     def open_issues(self, mine: bool = False) -> list[dict[str, Any]]:

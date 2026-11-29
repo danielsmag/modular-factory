@@ -91,6 +91,9 @@ class FakeJira:
             def do_POST(self):
                 fake.handle(self, "POST")
 
+            def do_PUT(self):
+                fake.handle(self, "PUT")
+
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
         self.thread.start()
@@ -329,8 +332,18 @@ class FakeJira:
             self.issues[key]["type"] = fields["issuetype"]["name"]
             return 201, {"id": self.issues[key]["id"], "key": key, "self": f"{self.url}/rest/api/3/issue/{key}"}
 
-        if found := re.fullmatch(r"/rest/api/3/issue/([^/]+)(?:/(comment|transitions|changelog))?", path):
+        if found := re.fullmatch(r"/rest/api/3/issue/([^/]+)(?:/(comment|transitions|changelog|assignee))?", path):
             issue, what = self._find(found.group(1)), found.group(2)
+            if what is None and method == "PUT":
+                for change in body.get("update", {}).get("labels", []):
+                    if change.get("add") and change["add"] not in issue["labels"]:
+                        issue["labels"].append(change["add"])
+                return 204, None
+            if what == "assignee" and method == "PUT":
+                if body.get("accountId") not in self.users:
+                    raise Problem(400, "user not found")
+                issue["assignee"] = body["accountId"]
+                return 204, None
             if what is None and method == "GET":
                 found = self._issue(issue)
                 if "transitions" in query.get("expand", [""])[0]:
