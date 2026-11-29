@@ -1,7 +1,8 @@
 """Atlassian Document Format, the shape of Jira descriptions and comments.
 
 `to_text` reads a document as plain text, close to markdown, for issue.md and for reading replies.
-`from_markdown` writes the small markdown the factory's own comments use. Neither is a full converter:
+`from_markdown` writes the small markdown the factory's own comments use: headings, paragraphs, lists, rules, code,
+bold, and a `<details><summary>title</summary>` block, which becomes an expand section. Neither is a full converter:
 a node this file does not know is read through to its text, and unknown markdown stays plain words.
 """
 
@@ -97,6 +98,7 @@ HEADING = re.compile(r"(#{1,6})\s+(.*)")
 BULLET = re.compile(r"\s*[-*]\s+(.*)")
 NUMBERED = re.compile(r"\s*\d+[.)]\s+(.*)")
 FENCE = re.compile(r"```\s*([A-Za-z0-9_+-]*)\s*")
+DETAILS = re.compile(r"\s*<details><summary>(.*)</summary>\s*")
 MARKED = re.compile(r"(`[^`\n]+`|\*\*[^*\n]+\*\*)")
 RULES = ("---", "***", "___")
 
@@ -117,7 +119,17 @@ def from_markdown(text: str) -> Node:
         line: str = lines[i]
         fence: re.Match[str] | None = FENCE.fullmatch(line)
         heading: re.Match[str] | None = HEADING.fullmatch(line)
-        if fence:
+        details: re.Match[str] | None = DETAILS.fullmatch(line)
+        if details:
+            flush()
+            i += 1
+            inner: list[str] = []
+            while i < len(lines) and lines[i].strip() != "</details>":
+                inner.append(lines[i])
+                i += 1
+            blocks.append({"type": "expand", "attrs": {"title": details.group(1).strip()},
+                           "content": from_markdown("\n".join(inner))["content"]})
+        elif fence:
             flush()
             i += 1
             code: list[str] = []

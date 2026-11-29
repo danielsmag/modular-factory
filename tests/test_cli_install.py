@@ -284,7 +284,8 @@ def test_doctor_passes_on_a_ready_project(world):
                  "ok    .factory/jobs/ is ignored by git", "ok    GitHub labels exist",
                  "Everything a run needs is in place."):
         assert line in res.stdout, line
-    assert "ok    the checks pass on origin/main" in res.stdout
+    assert "running the checks" not in res.stdout
+    assert "the checks pass on origin/main" not in res.stdout
     if shutil.which("claude"):
         assert "ok    Claude Code: " in res.stdout
     else:
@@ -312,9 +313,9 @@ def test_doctor_finds_hand_edits_missing_labels_and_failing_checks(world):
     world.cli("sync")
     world.set_gh(lambda s: s.update(labels=["factory", "factory:needs-info", "factory:needs-human"]))
     res = doctor(world)
-    assert res.returncode == 1
-    assert "FAIL  the checks fail on origin/main (exit 1), so every job would fail:" in res.stdout
-    assert "$ test ! -f FAIL" in res.stdout
+    assert res.returncode == 0, res.stdout
+    assert "the checks fail on origin/main" not in res.stdout
+    assert "running the checks" not in res.stdout
 
 
 def test_doctor_reports_config_problems_first(world):

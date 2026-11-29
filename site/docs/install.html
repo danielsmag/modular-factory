@@ -146,11 +146,9 @@ ok    generated agent and skill files match factory/factory.toml
 ok    origin/main can be fetched
 ok    .factory/jobs/ is ignored by git
 ok    GitHub labels exist
-...   running the checks on origin/main
-ok    the checks pass on origin/main (41s)
 
 Everything a run needs is in place.</code></pre>
-  <p>The version numbers above are examples. Doctor runs your checks on a clean copy of the base branch, which can take as long as your CI. Pass <code>--skip-checks</code> to leave that out.</p>
+  <p>The version numbers above are examples. Doctor does not run <code>[checks].commands</code>. The gate step still runs them in the job's worktree. <code>--skip-checks</code> is accepted and ignored.</p>
   <div class="scroll">
     <table>
       <thead><tr><th>It reports</th><th>What to do</th></tr></thead>
@@ -160,7 +158,6 @@ Everything a run needs is in place.</code></pre>
         <tr><td>Generated files differ from <code>factory/factory.toml</code></td><td>Run <code>.factory/bin/mfactory sync</code>. Edit <code>factory/factory.toml</code> and the pipes, never the generated files.</td></tr>
         <tr><td><code>factory/</code> and <code>.factory/</code> are not on <code>origin/&lt;base&gt;</code> yet</td><td>Commit and push them. Jobs build from that branch. A personal install does not report this: those files are listed in <code>.git/info/exclude</code>.</td></tr>
         <tr><td><code>factory/</code> and <code>.factory/</code> are ignored in this checkout</td><td>Expected after <code>mfactory install --personal</code>. Worktrees from <code>origin/&lt;base&gt;</code> do not contain the factory.</td></tr>
-        <tr><td>The checks fail on the base branch</td><td>Fix the base branch first. Otherwise every job fails for a reason it did not cause.</td></tr>
         <tr><td>A label is missing</td><td><code>mfactory install</code> creates them. It needs write access to the repository.</td></tr>
         <tr><td><code>&lt;tool&gt; isn't on PATH</code></td><td>A warning only. It is fine if you run the tool as an app.</td></tr>
       </tbody>

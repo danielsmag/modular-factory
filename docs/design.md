@@ -61,6 +61,7 @@ core/lib/modfactory/      the factory's code
   scripted.py             the merge step and the verify step
   checks.py               [checks].commands and protected paths
   queue.py                queue, create
+  watch.py                watch: wait until the queue has work, such as a comment on a waiting job
   sync.py                 agent and skill files for each tool
   install.py              copy, init, upgrade, doctor
   planner/                the planner: priority, snapshot, candidates, ingest, schedule, holds, summary, apply
@@ -202,8 +203,11 @@ def follow(job, step, outcome):
   deploys and never merges a revert.
 - **Replies are checked.** A reply to a human step counts only from the
   issue's author, from someone with write access, from the operator, or from
-  named logins, depending on the step. `replies = "tool"` ignores comments
-  and takes the reply from the coding tool.
+  named logins, depending on the step. Bot accounts never count.
+  `replies = "tool"` ignores comments and takes the reply from the coding
+  tool. A plain comment is answered by the responder agent, which reads it as
+  quoted data and may only answer it or pass on a change request. Approving,
+  rejecting and merging still take a person's explicit command.
 - **The dashboard changes nothing.** It answers only on `127.0.0.1`, refuses
   requests with another `Host` header, serves only `.md` and `.log` files from
   `.factory/jobs/`, and has no route that writes. Its page loads nothing from

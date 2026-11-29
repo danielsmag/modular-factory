@@ -35,10 +35,13 @@ DESCRIPTIONS: dict[str, str] = {
     "custom": "A step this project defines in factory.toml.",
     "planner": ("Scans the queued tickets across projects for duplicates, dependencies and conflicts, "
                 "and writes a draft of findings. Never changes a ticket or a job."),
+    "responder": ("Answers a person's plain comment on a job that waits at a human step, or passes a change "
+                  "request on. Never changes code, approves or rejects."),
 }
 CLAUDE_TOOLS: dict[str, str] = {
     "intake": "Read, Grep, Glob, Write",
     "planner": "Read, Grep, Glob, Write",
+    "responder": "Read, Grep, Glob, Bash, Write",
     "spec": "Read, Grep, Glob, Bash, Write, Skill",
     "build": "Read, Grep, Glob, Bash, Edit, Write, Skill",
     "custom": "Read, Grep, Glob, Bash, Edit, Write, Skill",
@@ -584,6 +587,14 @@ def agents(cfg: Config) -> list[Agent]:
                                  f"Factory planner. {DESCRIPTIONS['planner']}{note}", ["planner.md"], [], [], [],
                                  None, ["default"]))
             continue
+        if key == "responder":
+            # Reads the job's files and answers a comment. It changes no code, so no project skills or rules.
+            for risk in [None] + cfg.variants(key):
+                note = f" For {risk}-risk jobs." if risk else ""
+                out.append(Agent(key, cfg.agent_name(key, risk), risk, "responder",
+                                 f"Factory responder. {DESCRIPTIONS['responder']}{note}",
+                                 ["common.md", "responder.md"], [], [], [], None, ["default"]))
+            continue
         if key.startswith("reviewer-") and key.removeprefix("reviewer-") in cfg.reviewers:
             reviewer = key.removeprefix("reviewer-")
             settings = cfg.reviewers[reviewer]
@@ -870,7 +881,7 @@ def plan(cfg: Config) -> tuple[dict[str, str], list[str]]:
             files[f"{adapter['paths']['agents']}/{name}"] = text
     notes.extend(skill_gap_notes(cfg, listed))
     others = [cfg.adapters[tool]["label"] for tool in cfg.tools if tool != "claude"]
-    if others and any(agent.tools != ["all"] for agent in listed if agent.kind != "planner"):
+    if others and any(agent.tools != ["all"] for agent in listed if agent.kind not in ("planner", "responder")):
         notes.append(f"tools only limits Claude Code agents. {' and '.join(others)} agents have every tool.")
     dirs = skill_dirs(cfg)
     for folder in dirs:
@@ -970,7 +981,7 @@ def describe_skills(cfg: Config) -> str:
     """`mfactory skills`: project, user and plugin skills, and which agents read each."""
     home = skill_home()
     index = SkillIndex(home)
-    roster = [agent for agent in agents(cfg) if agent.risk is None and agent.kind != "planner"]
+    roster = [agent for agent in agents(cfg) if agent.risk is None and agent.kind not in ("planner", "responder")]
     every = len(roster)
     readers: dict[str, list[str]] = {}
     listed_user: list[str] = []

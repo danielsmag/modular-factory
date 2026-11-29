@@ -30,6 +30,7 @@ reviewer-ui       = { model = "haiku",  effort = "low" }
 approve           = { model = "opus",   effort = "high" }
 verify            = { model = "sonnet", effort = "medium" }
 planner-scan      = { model = "haiku",  effort = "low" }
+responder         = { model = "sonnet", effort = "medium" }
 
 # API-equivalent prices in USD per million tokens, used for the per-job cost.
 [prices.claude-fable-5-1]

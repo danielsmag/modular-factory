@@ -21,6 +21,23 @@ def test_approve_from_the_cli_continues_and_removes_the_label(world):
     assert world.job(job)["step"] == "ready-to-merge"
 
 
+def test_a_posted_spec_folds_the_builders_sections_and_a_revision_leads_with_what_changed(world):
+    job = world.start(until="spec", config_text=SPEC_APPROVAL)
+    world.next(job)
+    world.write(job, "spec.md", "STATUS: DONE\n\n# A thing\n\n## Summary\nIt adds a thing.\n\n"
+                                "## Context\nSee the code.\n\n## Requirements\n1. Add it.\n\n"
+                                "## Acceptance criteria\n1. It exists.\n\n## Verify after deploy\n1. Look.\n")
+    world.done(job)
+    asked = world.comments(1)[-1]
+    fold = "<details><summary>Details for the builder</summary>"
+    shown, hidden = asked.split(fold)
+    assert "## Summary" in shown and "## Verify after deploy" in shown and "## Context" not in shown
+    assert "## Context" in hidden and "## Acceptance criteria" in hidden
+    world.answer(job, "changes", "Make it smaller.")
+    prompt = world.next(job)[1]
+    assert "spec.md holds v1" in prompt and "## Changes since v1" in prompt
+
+
 def test_one_status_comment_is_edited_at_every_move_and_never_taken_for_the_question(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     heading = f"{MARKER}\n### Factory status: "
@@ -114,6 +131,20 @@ def test_changes_by_comment_carry_the_words_and_are_used_once(world):
     world.spec(job)
     world.done(job)
     assert world.next(job)[0].startswith("wait ")       # the same comment doesn't answer again
+
+
+def test_a_plain_comment_is_answered_by_the_responder_and_the_job_keeps_waiting(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    world.comment(1, "Why a weekly window?", "maintainer")
+    said = world.next(job)
+    assert said[0] == "start-agent mfactory-responder"
+    assert "Verdicts: ANSWERED | CHANGES." in said[1]
+    assert "> Why a weekly window?" in (world.dir(job) / "comment-1.md").read_text()
+    (world.dir(job) / "respond-1.md").write_text("VERDICT: ANSWERED\n\nThe issue asks for weekly totals.\n")
+    assert world.done(job)[0].startswith("wait ")
+    assert world.comments(1)[-1] == f"{MARKER}\n### Factory: response\n\nThe issue asks for weekly totals."
+    assert world.job(job)["step"] == "spec-approval"
+    assert world.next(job)[0].startswith("wait ")       # the same comment isn't answered twice
 
 
 def test_reject_closes_the_job_and_posts_the_reason(world):

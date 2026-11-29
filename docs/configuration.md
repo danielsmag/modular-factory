@@ -532,7 +532,7 @@ pipes:
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `who` | `"maintainer"` | Who may reply on GitHub. `author`: the issue's author (the operator may also reply). `maintainer`: anyone with write access. `operator`: only the signed-in user running the factory. A list of logins, such as `["ada", "grace"]`: only those accounts. The operator is not added to the list. |
-| `replies` | `"any"` | `any`: a GitHub comment from someone `who` allows, or `mfactory answer`. `tool`: ignore GitHub comments. Only `mfactory answer` counts. |
+| `replies` | `"any"` | `any`: a GitHub comment from someone `who` allows, or `mfactory answer`. A plain comment, one that is not a `/mfactory` command, gets an answer from the responder agent (see below). `commands`: the same, but plain comments are ignored, except as the answer on a step with `ANSWER`. `tool`: ignore GitHub comments. Only `mfactory answer` counts. |
 | `ask` | | The heading of the comment. |
 | `shows` | | A file from the job folder to include in the comment, such as `spec.md`. |
 | `pr_ready` | `false` | Mark the draft pull request ready for review when asking. The comment then says that merging the pull request continues the job. |
@@ -564,10 +564,46 @@ The word after `/mfactory` is the outcome's name in lower case, so a step with
 - `REJECT` ends the job as `rejected`. It needs a reason.
 - On a step with an `ANSWER` outcome, such as `ask-author`, any comment from
   the author counts as the answer.
-- Comments from anyone else are ignored. With `replies = "tool"`, every comment is ignored.
+- Comments from anyone else are ignored, and so are comments from bot
+  accounts (logins ending in `[bot]`). With `replies = "tool"`, every comment
+  is ignored.
 - Merging the job's pull request by hand continues the job from the merge
   step's `MERGED` edge, including when that step is off. On the default path
   this does not sync the base branch or run the checks again.
+
+### Plain comments get an answer
+
+On a step without `ANSWER`, a plain comment from someone `who` allows, such as
+"why a weekly window?" or "please also handle empty input", starts the
+`mfactory-responder` agent. It reads the comment, the job folder and the pull
+request, and writes `respond-<k>.md`. The factory posts its reply on the same
+thread, headed `### Factory: response`. The agent decides what the comment is:
+
+- `ANSWERED`: a question or a remark. The job keeps waiting, so the person can
+  comment again, and each new comment gets its own answer.
+- `CHANGES` or `FEEDBACK`, when the step has that outcome: a change request.
+  The person's words go to `feedback-<k>.md` as with `/mfactory changes`, and
+  the job moves on that edge.
+
+The responder never approves, rejects or merges: those still take
+`/mfactory approve`, `/mfactory reject` or a merge. A comment that starts with
+`/mfactory` but names no outcome of the step is ignored, not answered. Each
+comment is kept as quoted data in `comment-<k>.md` in the job folder. The
+responder's model is `[models.<tool>].responder`. For Claude Code the default
+is Sonnet at medium effort. Set `replies = "commands"` on a step to switch
+the responder off there. With a Jira board, a comment followed by a card
+moved to the wrong column waits for the right move instead of being answered.
+
+### Watching for comments
+
+Comments are read when the factory runs. To have them picked up while you do
+something else, type `/mfactory watch` in your coding tool. It runs
+`mfactory watch` in the background, which checks the queue every 60 seconds
+(`--every SECONDS`, at least 15) and stops as soon as there is work: a reply or
+plain comment on a waiting job, a pull request merged by hand, or a new issue.
+The orchestrator then runs `/mfactory run` and starts watching again. Waiting
+costs no model calls. Each check is one queue call to the tracker, plus the
+comments of each waiting job.
 
 Every reply is recorded where the question was asked, whether it came from the
 coding tool, a comment or a card move. The factory posts a short comment

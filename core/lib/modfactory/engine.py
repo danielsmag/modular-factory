@@ -413,6 +413,13 @@ class Factory(Humans, Cards, Scripted, Queue):
             raise Refused("spec.md is missing ## Verify after deploy. Verify is on, so say what to check "
                           "once the change is live.")
 
+    def _spec_versions(self, job: dict[str, Any]) -> int:
+        """How many times a spec agent of this pipe has finished the spec."""
+        steps: dict[str, Any] = self._pipe(job).steps
+        return sum(1 for entry in job["history"]
+                   if entry.get("outcome") == "DONE" and (steps.get(entry["step"]) or {}).get("type") == "agent"
+                   and self._pipe(job).role(entry["step"]) == "spec")
+
     def _prompt(self, job, name, step):
         role = self._pipe(job).role(name) if step["type"] == "agent" else "verify"
         out = self.dir(job) / self.output_file(job, name, step)
@@ -430,10 +437,15 @@ class Factory(Humans, Cards, Scripted, Queue):
             parts.append(f"Checkout of origin/{self.cfg.base}: {self._investigate_path(job)}.")
         elif role == "approve":
             parts.append(f"PR: #{job['pr']}. Final round: {job['round']}.")
-        elif role == "spec" and self._verify_enabled(job):
-            after: str = str(self._pipe(job).steps["verify"].get("after") or "merge")
-            parts.append("Verify is on. spec.md must include a ## Verify after deploy section: "
-                         f"what to run or look at once the change is live (verify runs after {after}).")
+        elif role == "spec":
+            if self._verify_enabled(job):
+                after: str = str(self._pipe(job).steps["verify"].get("after") or "merge")
+                parts.append("Verify is on. spec.md must include a ## Verify after deploy section: "
+                             f"what to run or look at once the change is live (verify runs after {after}).")
+            versions: int = self._spec_versions(job)
+            if versions and (self.dir(job) / "spec.md").exists():
+                parts.append(f"spec.md holds v{versions} of the spec. Rewrite it as v{versions + 1} "
+                             f"and open it with ## Changes since v{versions}.")
         elif role == "verify":
             parts.append(f"PR: #{job['pr']}. Merge commit: {job['merge_sha']}. "
                          f"Checkout of that commit: {self._verify_path(job)}.")
@@ -533,8 +545,11 @@ class Factory(Humans, Cards, Scripted, Queue):
             if kind == "human":
                 if self._adopt_merge(job):
                     continue
+                if job.get("responding"):
+                    self._say_responder(job, name, step)  # its agent was started and has not finished
+                    return
                 reply = self._find_reply(job, step)
-                if reply is None:
+                if reply is None or reply[0] == "COMMENT":  # a card moved with that comment is the reply
                     where: str | None = self.tracker.statuses([job["issue"]]).get(job["issue"]) \
                         if self.tracker.of(job["issue"]).status_for(name) is not None else None
                     found, data = self._read_card(job, name, step, where)
@@ -542,6 +557,11 @@ class Factory(Humans, Cards, Scripted, Queue):
                         reply = data
                     else:
                         self._settle_card(job, name, found, data)
+                        if found == "stray":
+                            reply = None  # the comment likely went with that move: wait for the right one
+                if reply and reply[0] == "COMMENT":
+                    self._start_responder(job, name, step, reply)
+                    return
                 if reply:
                     self.say(self._apply_reply(job, *reply))
                     continue
@@ -640,6 +660,8 @@ class Factory(Humans, Cards, Scripted, Queue):
             self.say(self._move_after_review(job))
         elif kind == "verify":
             self.say(self._verify_agent_done(job, name, step))
+        elif kind == "human" and job.get("responding"):
+            self.say(self._responder_done(job, name, step))
         else:
             raise Refused(f"{name} is a {kind} step, which no agent finishes. "
                           f"Run `{CLI} next {job['id']}`.")

@@ -87,6 +87,7 @@ commands = []
 # [models.claude]
 # build = { model = "opus", effort = "high" }
 # reviewer-code = { model = "sonnet", effort = "medium", low = { model = "haiku", effort = "low" } }
+# responder = { model = "sonnet", effort = "medium" }   # answers plain comments on waiting jobs
 
 # ---- Skills ----------------------------------------------------------------
 #
