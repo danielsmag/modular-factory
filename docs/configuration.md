@@ -594,6 +594,17 @@ is Sonnet at medium effort. Set `replies = "commands"` on a step to switch
 the responder off there. With a Jira board, a comment followed by a card
 moved to the wrong column waits for the right move instead of being answered.
 
+### Watching for comments
+
+Comments are read when the factory runs. To have them picked up while you do
+something else, type `/mfactory watch` in your coding tool. It runs
+`mfactory watch` in the background, which checks the queue every 60 seconds
+(`--every SECONDS`, at least 15) and stops as soon as there is work: a reply or
+plain comment on a waiting job, a pull request merged by hand, or a new issue.
+The orchestrator then runs `/mfactory run` and starts watching again. Waiting
+costs no model calls. Each check is one queue call to the tracker, plus the
+comments of each waiting job.
+
 Every reply is recorded where the question was asked, whether it came from the
 coding tool, a comment or a card move. The factory posts a short comment
 before the job moves on, so the issue or pull request tells the whole story:

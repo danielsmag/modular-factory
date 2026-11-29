@@ -16,6 +16,7 @@ from typing import Any, TextIO
 from .. import board, checks, config, graph, install, pipelines, plan_usage
 from .. import issues as issues_mod
 from .. import sync as syncer
+from .. import watch as watch_mod
 from .. import workspace as workspace_mod
 from ..engine import Factory
 from ..planner import apply as apply_mod
@@ -760,6 +761,16 @@ def run(args: argparse.Namespace) -> int:
             if not rows:
                 print(f"nothing to do: {factory.tracker.empty_note()} and no job is unfinished")
             _problem_lines(factory)
+        elif command == "watch":
+            if args.every < watch_mod.MIN_EVERY:
+                raise Refused(f"--every must be at least {watch_mod.MIN_EVERY} seconds")
+            try:
+                rows = watch_mod.watch(lambda: Factory(config.load(cfg.repo)), args.every)
+            except KeyboardInterrupt:
+                print("stopped watching")
+                return 0
+            for row in rows:
+                print("  ".join(str(cell) for cell in row))
         elif command == "plan" and args.plan_what == "snapshot":
             name: str = args.label or cfg.repo.name
             found, problems = snapshot_mod.project_tickets(factory, name)

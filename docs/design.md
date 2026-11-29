@@ -61,6 +61,7 @@ core/lib/modfactory/      the factory's code
   scripted.py             the merge step and the verify step
   checks.py               [checks].commands and protected paths
   queue.py                queue, create
+  watch.py                watch: wait until the queue has work, such as a comment on a waiting job
   sync.py                 agent and skill files for each tool
   install.py              copy, init, upgrade, doctor
   planner/                the planner: priority, snapshot, candidates, ingest, schedule, holds, summary, apply

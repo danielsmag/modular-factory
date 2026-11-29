@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Run this project's software factory on its queue of issues (GitHub issues, or the cards of a Jira board). Use when the user types /mfactory run, /mfactory run <n>, /mfactory setup, /mfactory approve, changes, feedback, answer or reject with an issue number or key, asks to move a job to another step, /mfactory plan or /mfactory plan summary, asks about the planner, a summary, duplicates or dependencies between issues, asks to create, list, open, move, comment on or close an issue or a Jira card (also inside /mfactory plan), or /mfactory followed by a question, feedback on a job or a new feature.
+description: Run this project's software factory on its queue of issues (GitHub issues, or the cards of a Jira board). Use when the user types /mfactory run, /mfactory run <n>, /mfactory watch, /mfactory setup, /mfactory approve, changes, feedback, answer or reject with an issue number or key, asks to move a job to another step, /mfactory plan or /mfactory plan summary, asks about the planner, a summary, duplicates or dependencies between issues, asks to create, list, open, move, comment on or close an issue or a Jira card (also inside /mfactory plan), or /mfactory followed by a question, feedback on a job or a new feature.
 ---
 
 # Factory
@@ -118,10 +118,29 @@ refuses a second time, stop that job and tell the user what the script said.
    let a scan block a job: start the scan agent in the background beside the jobs.
 4. When nothing is running and `queue` has no `new` or `resume` line, list what
    is waiting for a person, with the command that answers each (from the `wait`
-   lines). The dashboard's Overview tab is the job table.
+   lines). The dashboard's Overview tab is the job table. If any job is
+   waiting, offer `/mfactory watch` so comments on those jobs get picked up
+   without the user starting another run.
 
 State is on disk, so a new session picks up where an old one stopped: `queue`
 lists unfinished jobs as `resume`, and `next` says what each needs.
+
+## /mfactory watch
+
+The factory keeps working on its own while the session is open: a comment on
+a waiting job, a merged pull request or a new issue starts the next run.
+
+1. Run `.factory/bin/mfactory watch` in the background (in Claude Code, a Bash
+   call with `run_in_background`). It checks the queue every 60 seconds
+   (`--every SECONDS` changes that, at least 15) and costs no model calls
+   while it waits.
+2. When it exits, it has printed `queue` lines with at least one `new` or
+   `resume` line. Do `/mfactory run` from step 1.
+3. When that run reaches its step 4, start `watch` again in the background.
+   Keep going until the user says stop. Then stop the background command.
+
+If `watch` prints `watch: <error>`, it keeps trying on its own. Tell the user
+only if the same error keeps coming back.
 
 ## /mfactory run <n>
 

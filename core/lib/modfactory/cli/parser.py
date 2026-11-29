@@ -13,6 +13,7 @@ see the configuration
   config show | graph | models | skills
 run jobs (the orchestrator skill uses these)
   queue | create <issue> | next <job> | done <job> | answer <job> <outcome>
+  watch [--every SECONDS]   wait until there is work, such as a comment on a waiting job
   file <title>              open an issue in the queue; its text is read from standard input
   close issue <job> | close job <job> [--merged <pr>] | move <job> <step> [note]
   delete <job> [--worktree] [--branch] [--remote] [--pr] [--force]
@@ -106,6 +107,10 @@ def parser() -> argparse.ArgumentParser:
     queue_run: argparse.ArgumentParser = sub.add_parser("queue", help="what to run now")
     queue_run.add_argument("--json", action="store_true",
                            help="one JSON array, with each issue's title, URL, dates, author and labels")
+    watch: argparse.ArgumentParser = sub.add_parser(
+        "watch", help="wait until there is work, such as a comment on a waiting job, then print it like queue")
+    watch.add_argument("--every", type=float, default=60, metavar="SECONDS",
+                       help="seconds between checks (default 60, at least 15)")
     create: argparse.ArgumentParser = sub.add_parser("create", help="start a job for a labeled issue")
     create.add_argument("issue")
     create.add_argument("--pipe", "--pipeline", dest="pipe", metavar="NAME",
