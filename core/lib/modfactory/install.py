@@ -14,6 +14,7 @@ from pathlib import Path
 
 from . import config, graph, pipelines
 from . import sync as syncer
+from .service import GitHub, owners
 from .service import tracker as trackers
 from .store import Store
 from .util import CORE, SOURCE_REPO, ConfigError, FactoryError, Refused, run, version
@@ -363,6 +364,21 @@ def _version(command):
     return out[0] if out else ""
 
 
+def _check_owners(cfg, tracker, ok, warn) -> None:
+    """`[pr]` labels, assignees and reviewers, and whether the operator may set owners at all. Warnings only."""
+    labels, assignees, reviewers = owners.pr_owners(cfg)
+    issues_set: bool = bool(cfg["issues"]["labels"] or cfg["issues"]["assignees"])
+    if not (labels or assignees or reviewers or issues_set):
+        return
+    gh: GitHub = GitHub(cfg.repo)
+    github = next((t for t in tracker.members if t.kind == "github"), None)
+    operator: Callable[[], str] = github.operator if github is not None else lambda: gh.json("api", "user")["login"]
+    have, _why = gh.label_names() if labels else (None, None)
+    owners.check_github(gh, "[pr]", labels, assignees, reviewers, have, operator, ok, warn)
+    if github is not None or labels or assignees or reviewers:
+        owners.check_operator(gh, operator, warn)
+
+
 def doctor(repo, say=print):
     """Check everything a run depends on. Returns the number of failures.
 
@@ -511,7 +527,9 @@ def doctor(repo, say=print):
                               else ".factory/jobs/ isn't ignored by git: run `mfactory install`")
 
     # the tracker: on GitHub, its labels
-    trackers.make(cfg).doctor(ok, warn, fail)
+    tracker = trackers.make(cfg)
+    tracker.doctor(ok, warn, fail)
+    _check_owners(cfg, tracker, ok, warn)
 
     # The gate runs [checks].commands. Doctor only requires that the list is set.
     if not cfg["checks"]["commands"]:

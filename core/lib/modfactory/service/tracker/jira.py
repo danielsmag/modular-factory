@@ -656,6 +656,20 @@ class JiraTracker(OneTracker):
                 if len(outcomes) > 1:
                     warn(f"[steps.{name}]: moving the card to `{status}` could mean {' or '.join(outcomes)}, "
                          "so it is answered by comment only")
+        self._check_assignees(ok, warn)
+
+    def _check_assignees(self, ok, warn) -> None:
+        """`[issues].assignees` on Jira: each account must exist. A warning, as assigning is best effort."""
+        people, why = owners.resolve_me(self.issue_assignees, self.operator)
+        for line in why:
+            warn(f"[issues].assignees: {line}")
+        for account in people:
+            try:
+                self.api.get("/rest/api/3/user", accountId=account)
+            except Refused as error:
+                warn(f"[issues].assignees: {account} is not a Jira account here ({error})")
+                continue
+            ok(f"[issues].assignees: {account} is a Jira account")
 
     def uninstall(self, say) -> None:
         """Nothing was created in Jira, so nothing is deleted."""

@@ -67,7 +67,7 @@ class GitHub:
 
     # -- owners: best effort, so each returns warnings and never raises
 
-    def _label_names(self) -> tuple[set[str] | None, str | None]:
+    def label_names(self) -> tuple[set[str] | None, str | None]:
         """The repository's label names, or None and why they could not be listed."""
         try:
             res = self.call("label", "list", "--limit", "300", "--json", "name", check=False)
@@ -82,7 +82,7 @@ class GitHub:
         if not names:
             return []
         if have is None:
-            have, why = self._label_names()
+            have, why = self.label_names()
             if have is None:
                 return [f"could not list the repository's labels: {why}"]
         warnings: list[str] = []
@@ -108,7 +108,7 @@ class GitHub:
         """
         warnings: list[str] = []
         if labels:
-            have, why = self._label_names()
+            have, why = self.label_names()
             if have is None:
                 warnings.append(f"could not list the repository's labels: {why}")
             else:

@@ -329,3 +329,5 @@ class AcliJiraTracker(JiraTracker):
         if needy and not self.maintainers:
             warn("Jira through acli cannot tell who may be assigned an issue: set [tracker.jira].maintainers, "
                  f"or only the operator can answer {', '.join(needy)}")
+        if self.issue_assignees:
+            warn("Jira through acli: [issues].assignees are not checked; a wrong one is skipped with a warning")

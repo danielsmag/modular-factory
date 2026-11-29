@@ -321,6 +321,8 @@ class GitHubTracker(OneTracker):
         gone = [n for n in self.labels.values() if n not in have]
         (fail if gone else ok)(f"GitHub labels missing: {', '.join(gone)}. Run `mfactory install`." if gone
                                else "GitHub labels exist")
+        owners.check_github(self.gh, "[issues]", self.issue_labels, self.issue_assignees, [], have, self.operator,
+                            ok, warn)
 
     def uninstall(self, say) -> None:
         for name in self.labels.values():
