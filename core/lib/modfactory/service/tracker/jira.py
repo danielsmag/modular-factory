@@ -362,6 +362,9 @@ class JiraTracker(OneTracker):
     def comment(self, key: Key, body: str, factory: bool = True) -> None:
         self.api.post(f"/rest/api/3/issue/{key}/comment", {"body": self._document(body, factory)})
 
+    def status_comment(self, key: Key, body: str, handle: str | None) -> str | None:
+        return None  # the card's column shows the step
+
     def link(self, key: Key, other: str, relation: str) -> None:
         """An issue link when `other` is a key on this site (it then shows on both issues), else a comment."""
         if not JIRA_KEY.fullmatch(other):

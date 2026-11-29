@@ -191,6 +191,9 @@ with `replies = "tool"` ignores those comments; only the `answer` command
 counts. Merging a job's pull request by hand also counts as approving it.
 Whatever the source, the factory records each reply with a short comment where
 it asked, including the user's words when they came from the `answer` command.
+On GitHub the factory also keeps one status comment on each job's issue, a
+checklist of the pipe's main path that it edits at every move, so the issue shows
+where the job is. It is not a question and needs no reply.
 
 A plain comment, one that is not a `/mfactory` command, on a waiting job gets
 an answer. `next` prints `start-agent mfactory-responder` with a `prompt:` and

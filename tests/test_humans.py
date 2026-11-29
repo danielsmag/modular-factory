@@ -39,6 +39,22 @@ def test_a_posted_spec_folds_the_builders_sections_and_a_revision_leads_with_wha
     assert "spec.md holds v1" in prompt and "## Changes since v1" in prompt
 
 
+def test_one_status_comment_is_edited_at_every_move_and_never_taken_for_the_question(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    heading = f"{MARKER}\n### 🤖 Factory: status — "
+    [status] = [c for c in world.gh["issues"]["1"]["comments"] if c["body"].startswith(heading)]
+    assert status["body"].startswith(heading + "spec-approval\n- [x] intake — ACCEPT\n- [x] spec — DONE\n")
+    assert "- [ ] **spec-approval** ⏳ waiting for a maintainer since " in status["body"]
+    assert world.comments(1)[-1].startswith(f"{MARKER}\n### 🤖 Factory: approve the spec")
+    world.answer(job, "approve")
+    world.play(job)
+    assert world.job(job)["step"] == "ready-to-merge"
+    [after] = [c for c in world.gh["issues"]["1"]["comments"] if c["body"].startswith(heading)]
+    assert after["id"] == status["id"] and after["body"].startswith(heading + "ready-to-merge")
+    assert "- [x] spec-approval — APPROVE" in after["body"] and "- [x] approve — APPROVE" in after["body"]
+    assert not world.comments(1)[-1].startswith(heading)  # the reply and the question come after it
+
+
 def test_an_asked_comment_is_headed_as_the_factory_and_signed_with_its_job(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     asked = world.comments(1)[-1]

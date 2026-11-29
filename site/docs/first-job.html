@@ -61,6 +61,7 @@
   <p>Merging the job's pull request by hand continues the job from the merge step's <code>MERGED</code> edge, including when that step is off. On the default path this does not sync the base branch or run the checks again.</p>
 
   <h2 id="watch">Watch</h2>
+  <p>On GitHub, each job's issue also holds one status comment: a checklist of the pipe's main path, with the current step in bold and who it waits for. The factory edits it at every move instead of posting a new one. It is not a question and needs no reply.</p>
   <pre data-lang="bash"><code>.factory/bin/mfactory dashboard
 mfactory start dashboard
 mfactory stop</code></pre>

@@ -7,6 +7,7 @@ It implements only the calls the factory makes, and fails loudly on any other.
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,11 +27,14 @@ def save(state):
 
 
 def flags(args):
-    """Split argv into positionals and --flag values."""
+    """Split argv into positionals and --flag values. `-X` takes a value too."""
     positional, named, i = [], {}, 0
     while i < len(args):
         arg = args[i]
-        if arg.startswith("--"):
+        if arg == "-X":
+            named["X"] = args[i + 1]
+            i += 2
+        elif arg.startswith("--"):
             takes_value = i + 1 < len(args) and not args[i + 1].startswith("--") and arg not in BARE
             named[arg[2:]] = args[i + 1] if takes_value else True
             i += 2 if takes_value else 1
@@ -58,6 +62,7 @@ def comment(state, record, text):
     record["comments"].append({
         "id": f"C{state['next_comment']}", "author": {"login": os.environ.get("GH_USER", state["user"])},
         "body": text, "createdAt": "2026-01-01T00:00:00Z"})
+    return record["comments"][-1]
 
 
 def find_pr(state, ref):
@@ -109,6 +114,16 @@ def main(argv):
         elif "/collaborators/" in action:
             login = action.split("/collaborators/")[1].split("/")[0]
             out = json.dumps({"permission": state["permissions"].get(login, "read")})
+        elif re.fullmatch(r"repos/.*/issues/\d+/comments", action):
+            issue = state["issues"][action.split("/issues/")[1].split("/")[0]]
+            out = json.dumps({"id": comment(state, issue, json.load(sys.stdin)["body"])["id"]})
+        elif named.get("X") == "PATCH" and "/issues/comments/" in action:
+            wanted = action.split("/issues/comments/")[1]
+            found = [c for i in state["issues"].values() for c in i["comments"] if c["id"] == wanted]
+            if not found:
+                save(state)
+                sys.exit(f"stub gh: no comment {wanted}")
+            found[0]["body"] = json.load(sys.stdin)["body"]
         else:
             sys.exit(f"stub gh: unknown api call {action}")
     elif group == "project":

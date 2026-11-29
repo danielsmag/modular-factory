@@ -141,6 +141,14 @@ class Tracker(Protocol):
         """Post a comment. `factory=False` posts a person's own words, which count as a reply."""
         ...
 
+    def status_comment(self, key: Key, body: str, handle: str | None) -> str | None:
+        """Post the job's one status comment, or edit it when `handle` names it. Returns the handle for the next edit.
+
+        Best effort: a failure never raises and returns the old handle. None when the tracker shows the step
+        another way.
+        """
+        ...
+
     def link(self, key: Key, other: str, relation: str) -> None:
         """Relate the issue to `other` (a key on this tracker, or text such as a URL): a key of RELATION_TEXT.
 

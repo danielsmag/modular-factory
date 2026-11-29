@@ -33,6 +33,7 @@ def footer(operator: str, job_id: str | None = None, step: str | None = None) ->
 NOTE_HEADING = heading("the card was moved back")
 REPLY_HEADING = heading("reply recorded")
 RESPONSE_HEADING = heading("response")
+STATUS_HEADING = heading("status")
 # Notes posted before the heading changed. A parked job can still have them on its thread.
 LEGACY_NOTES = ("### Factory: the card was moved back", "### Factory: reply recorded", "### Factory: response")
 # A plain comment is answered by the responder agent. These are the outcomes it may pass on, beside ANSWERED,
@@ -79,13 +80,13 @@ def fold_builder(text: str) -> str:
 
 
 def is_note(comment: dict[str, Any]) -> bool:
-    """A factory comment that tells what happened (a card moved back, a reply recorded, a response to a comment).
+    """A factory comment that tells what happened (a card moved back, a reply recorded, a response, the status).
 
     It asks nobody anything, so comments after it still answer the question before it.
     """
     text: str = str(comment.get("body") or "").lstrip()
     return bool(comment.get("factory")) and text.startswith(
-        (NOTE_HEADING, REPLY_HEADING, RESPONSE_HEADING, *LEGACY_NOTES))
+        (NOTE_HEADING, REPLY_HEADING, RESPONSE_HEADING, STATUS_HEADING, *LEGACY_NOTES))
 
 
 def is_bot(login: str) -> bool:
@@ -440,8 +441,7 @@ class Humans:
         entry = {"step": old, "outcome": "MERGED-BY-HAND", "entered_at": job["entered_at"], "at": now(),
                  "entered_seq": job.get("entry_seq"), "reason": f"PR #{job['pr']} was merged on GitHub"}
         job["reason"] = None
-        landed, skipped = self._enter(job, target)
-        job["history"].append(entry | {"to": landed, "skipped": skipped})
+        landed, skipped = self._arrive(job, entry, target)
         self.store.save(job)
         self.say(f"{self.tag(job)}: PR #{job['pr']} was merged by hand -> {landed}")
         return True

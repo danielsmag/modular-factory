@@ -25,6 +25,8 @@ class _QueueHost(Protocol):
 
     def _enter(self, job: dict[str, Any], target: str) -> tuple[str, list[str]]: ...
 
+    def _show_status(self, job: dict[str, Any]) -> None: ...
+
     def _pipe(self, job: dict[str, Any] | None) -> Config: ...
 
     def _adopt_merge(self, job: dict[str, Any]) -> bool: ...
@@ -120,6 +122,7 @@ class Queue:
         job = self.store.open(job_id)
         self._write_issue_md(job, issue)
         _landed, skipped = self._enter(job, self._pipe(job)["run"]["start"])
+        self._show_status(job)
         self.store.save(job)
         observer: Any = getattr(self, "observer", None)
         if observer is not None:

@@ -181,6 +181,9 @@ class Trackers:
     def comment(self, key: Key, body: str, factory: bool = True) -> None:
         self.of(key).comment(key, body, factory=factory)
 
+    def status_comment(self, key: Key, body: str, handle: str | None) -> str | None:
+        return self.of(key).status_comment(key, body, handle)
+
     def link(self, key: Key, other: str, relation: str) -> None:
         self.of(key).link(key, other, relation)
 
