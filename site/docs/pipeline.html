@@ -142,6 +142,7 @@ escalated        human   FEEDBACK -&gt; build | REJECT -&gt; rejected</code></pr
         enabled: true
         commands: ["npm run test:smoke"]</code></pre>
   <p>The debugger changes no code. It writes what fails and why, and the next builder reads it. With the debugger off, failing checks send the job straight back to the builder.</p>
+  <p>At <code>spec-approval</code> the spec is posted with the builder's sections folded away, and a revised spec opens with what changed since the last version.</p>
 
   <h2 id="adding-a-step">Adding a step</h2>
   <p>Add a block and point one edge at it.</p>

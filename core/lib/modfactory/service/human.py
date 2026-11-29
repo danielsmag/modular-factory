@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from .. import config, graph
@@ -19,6 +20,35 @@ REPLY_LEADS: dict[str, str] = {
     "FEEDBACK": "Feedback from {who} at `{step}`",
     "ANSWER": "Answer from {who} taken at `{step}`",
 }
+# The spec sections written for the build agent. At spec-approval they are folded away.
+BUILDER_SECTIONS = ("Context", "Requirements", "Acceptance criteria", "Draft files")
+BUILDER_FOLD = "<details><summary>Details for the builder</summary>"
+
+
+def fold_builder(text: str) -> str:
+    """The spec with the builder's sections folded into one `<details>` block at the end.
+
+    Splits at `## ` headings, ignoring lines inside code fences. The preamble and every other section stay visible,
+    in order. A text with no builder section comes back unchanged.
+    """
+    chunks: list[list[str]] = [[]]
+    fenced: bool = False
+    for line in text.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced and line.startswith("## "):
+            chunks.append([])
+        chunks[-1].append(line)
+    names: set[str] = {name.lower() for name in BUILDER_SECTIONS}
+
+    def is_builder(chunk: list[str]) -> bool:
+        return chunk[0].startswith("## ") and chunk[0][3:].strip().lower() in names
+
+    kept: list[str] = ["\n".join(chunk).strip("\n") for chunk in chunks if not is_builder(chunk)]
+    folded: list[str] = ["\n".join(chunk).strip("\n") for chunk in chunks if is_builder(chunk)]
+    if not folded:
+        return text
+    return "\n\n".join([part for part in kept if part] + [BUILDER_FOLD, "\n\n".join(folded), "</details>"])
 
 
 def is_note(comment: dict[str, Any]) -> bool:
@@ -107,7 +137,8 @@ class Humans:
             parts.append(job["reason"])
         shows = step.get("shows") or job.get("last_file")
         if shows and (self.dir(job) / shows).exists():
-            parts.append(f"**{shows}**\n\n{body(self.dir(job) / shows)}")
+            shown: str = body(self.dir(job) / shows)
+            parts.append(f"**{shows}**\n\n{fold_builder(shown) if Path(shows).name == 'spec.md' else shown}")
         how: list[str]
         if tool_only:
             how = ["Reply in your coding tool. A comment here does not count:"]
