@@ -24,3 +24,7 @@ def test_factory_issues_jobs_and_prs_carry_their_owners(world):
     assert world.calls("label create")[0][:3] == ["label", "create", "team:data"]
     assert not [c for c in world.calls("label create") if "--force" in c or "nope" in c]
     assert "label nope doesn't exist" in made.stderr
+
+    unassigned = world.issue(title="Second thing")
+    world.create(unassigned)
+    assert [a["login"] for a in world.gh["issues"][str(unassigned)]["assignees"]] == ["operator"]
