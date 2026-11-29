@@ -32,3 +32,4 @@ reviewer-ui       = { effort = "low" }
 approve           = { effort = "high" }
 verify            = { effort = "medium" }
 planner-scan      = { effort = "low" }
+responder         = { effort = "medium" }

@@ -519,8 +519,11 @@ class Factory(Humans, Cards, Scripted, Queue):
             if kind == "human":
                 if self._adopt_merge(job):
                     continue
+                if job.get("responding"):
+                    self._say_responder(job, name, step)  # its agent was started and has not finished
+                    return
                 reply = self._find_reply(job, step)
-                if reply is None:
+                if reply is None or reply[0] == "COMMENT":  # a card moved with that comment is the reply
                     where: str | None = self.tracker.statuses([job["issue"]]).get(job["issue"]) \
                         if self.tracker.of(job["issue"]).status_for(name) is not None else None
                     found, data = self._read_card(job, name, step, where)
@@ -528,6 +531,11 @@ class Factory(Humans, Cards, Scripted, Queue):
                         reply = data
                     else:
                         self._settle_card(job, name, found, data)
+                        if found == "stray":
+                            reply = None  # the comment likely went with that move: wait for the right one
+                if reply and reply[0] == "COMMENT":
+                    self._start_responder(job, name, step, reply)
+                    return
                 if reply:
                     self.say(self._apply_reply(job, *reply))
                     continue
@@ -626,6 +634,8 @@ class Factory(Humans, Cards, Scripted, Queue):
             self.say(self._move_after_review(job))
         elif kind == "verify":
             self.say(self._verify_agent_done(job, name, step))
+        elif kind == "human" and job.get("responding"):
+            self.say(self._responder_done(job, name, step))
         else:
             raise Refused(f"{name} is a {kind} step, which no agent finishes. "
                           f"Run `{CLI} next {job['id']}`.")

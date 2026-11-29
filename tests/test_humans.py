@@ -100,6 +100,20 @@ def test_changes_by_comment_carry_the_words_and_are_used_once(world):
     assert world.next(job)[0].startswith("wait ")       # the same comment doesn't answer again
 
 
+def test_a_plain_comment_is_answered_by_the_responder_and_the_job_keeps_waiting(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    world.comment(1, "Why a weekly window?", "maintainer")
+    said = world.next(job)
+    assert said[0] == "start-agent mfactory-responder"
+    assert "Verdicts: ANSWERED | CHANGES." in said[1]
+    assert "> Why a weekly window?" in (world.dir(job) / "comment-1.md").read_text()
+    (world.dir(job) / "respond-1.md").write_text("VERDICT: ANSWERED\n\nThe issue asks for weekly totals.\n")
+    assert world.done(job)[0].startswith("wait ")
+    assert world.comments(1)[-1] == f"{MARKER}\n### Factory: response\n\nThe issue asks for weekly totals."
+    assert world.job(job)["step"] == "spec-approval"
+    assert world.next(job)[0].startswith("wait ")       # the same comment isn't answered twice
+
+
 def test_reject_closes_the_job_and_posts_the_reason(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     assert world.answer(job, "reject", "Not now.") == [f"{job} #1: spec-approval REJECT -> rejected"]
