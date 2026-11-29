@@ -147,10 +147,11 @@ that is not merged. After changing `issue_link`, run `mfactory sync`.
 `mfactory move <job> <step> [note]` puts an unfinished job at any enabled step,
 whatever the edges say, and records `MOVED-BY-HAND` in its history. It clears
 the counted repeats (so an edge `max` that escalated the job starts again) and
-a failed gate, so a move to `build` starts a new round. A note goes to the next
-agent. It refuses a finished job, an end state (`close job` ends a job as
-`done`), a step that is switched off, and `merge` or `verify` without a pull
-request (and, for `verify`, without its merge).
+a failed gate, so a move to `build` starts a new round. A note is saved as
+`feedback-<k>.md`, like the words of a reply, so every later agent reads it. It
+refuses a finished job, an end state (`close job` ends a job as `done`), a step
+that is switched off, and `merge` or `verify` without a pull request (and, for
+`verify`, without its merge).
 
 `branch_prefix` is concatenated with the job id, so the slash belongs in the
 prefix. `branch_pattern` is checked when the factory chooses the name, before
@@ -559,8 +560,9 @@ The word after `/mfactory` is the outcome's name in lower case, so a step with
 `on = { SHIP = "merge", HOLD = "build" }` takes `/mfactory ship` and
 `/mfactory hold <what to change>`.
 
-- Words given with a reply are saved as `feedback-<k>.md` in the job folder,
-  and the next agent is told to act on them.
+- Words given with a reply are saved as `feedback-<k>.md` in the job folder.
+  The next agent is told to act on them, and every later agent step is told to
+  read all of them.
 - `REJECT` ends the job as `rejected`. It needs a reason.
 - On a step with an `ANSWER` outcome, such as `ask-author`, any comment from
   the author counts as the answer.

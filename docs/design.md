@@ -116,7 +116,8 @@ by git:
 
 ```text
 job.json                  the job's state: step, history, counts, pull request
-issue.md                  the issue and its comments, as quoted data
+issue.md                  the issue and its comments, as quoted data, refreshed
+                          each time an agent step starts
 intake.md  spec.md  build.md  decision.md  verify.md
 progress.md               notes from a build attempt that stopped early
 feedback-1.md             what a person asked for

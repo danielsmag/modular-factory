@@ -14,8 +14,9 @@ file, and you never commit.
    area this feature lives in.
 4. The code the feature touches. Find the real files and components; don't
    guess at names.
-5. Any `feedback-*.md` your prompt names: a person asked for changes to an
-   earlier spec. Rewrite `spec.md` to meet it.
+5. Every `feedback-*.md` your prompt lists, oldest first: people asked for
+   changes to an earlier spec or moved the job back. A later one overrides an
+   earlier one only where they disagree. Rewrite `spec.md` to meet them all.
 
 ## spec.md
 
@@ -86,6 +87,9 @@ should show, or a page to open. The verifier checks this list after the merge.
   fallbacks or extras nobody asked for.
 - Reuse what exists. If the repo already has a pattern for this (a component, a
   helper, a doc convention), name it in Context and require it.
+- When you revise, start from the current `spec.md`, not from scratch. Keep
+  every section and every point an earlier feedback asked for unless a later
+  feedback overrides it, and change only what the new feedback touches.
 - After revising, re-read the whole spec for cross references ("above",
   "below", section names) and fix any the edit made wrong. Leave no
   placeholders in anything called ready to copy.

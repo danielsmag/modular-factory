@@ -99,6 +99,16 @@ def responds(step: dict[str, Any]) -> bool:
     return step.get("replies", "any") == "any"
 
 
+def feedback_numbers(folder: Path) -> list[int]:
+    """The numbers of the `feedback-<k>.md` files in a job folder, smallest first."""
+    found: list[int] = []
+    for path in folder.glob("feedback-*.md"):
+        k: str = path.stem.removeprefix("feedback-")
+        if k.isdigit():
+            found.append(int(k))
+    return sorted(found)
+
+
 def _at(login: str, name: str | None = None) -> str:
     return f"@{login}"
 
@@ -367,10 +377,8 @@ class Humans:
         elif outcome == "ANSWER":
             job["handoff"].append(f"{who} answered the questions; their answer is in issue.md.")
         elif text:
-            k = len(list(d.glob("feedback-*.md"))) + 1
-            (d / f"feedback-{k}.md").write_text(
-                f"# Feedback {k}\n\nFrom {who} at the {name} step ({outcome}).\n\n{text}\n")
-            job["handoff"].append(f"{who} replied {outcome} at the {name} step: read feedback-{k}.md "
+            rel: str = self._write_feedback(job, who, f"at the {name} step ({outcome})", text)
+            job["handoff"].append(f"{who} replied {outcome} at the {name} step: read {rel} "
                                   "and act on it. It comes before the spec and the reviews where they disagree.")
         if name == self._pipe(job)["run"]["escalate_to"]:
             job["taken"], job["gate_failed"] = {}, False  # a person's feedback gives a fresh budget
@@ -443,6 +451,13 @@ class Humans:
             self.store.save(job)
             return self._waiting_line(job, name, step)
         return self._apply_reply(job, verdict, r["text"], r["login"], r["comment_id"], echo=False)
+
+    def _write_feedback(self, job: dict[str, Any], who: str, how: str, text: str) -> str:
+        """Save a person's words as the job's next `feedback-<k>.md`. Returns the file's name."""
+        d: Path = self.dir(job)
+        k: int = max(feedback_numbers(d), default=0) + 1
+        (d / f"feedback-{k}.md").write_text(f"# Feedback {k}\n\nFrom {who} {how}.\n\n{text}\n")
+        return f"feedback-{k}.md"
 
     def _echo_reply(self, job, name, outcome, who, quoted, to):
         """Say on the thread that asked who replied what and where the job goes next.
