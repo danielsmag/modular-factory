@@ -2,6 +2,7 @@
 
 import pytest
 from conftest import AUTO_MERGE
+from modfactory.service.human import footer
 from modfactory.util import MARKER, ConfigError, Refused
 
 SPEC_APPROVAL = "[steps.spec-approval]\nenabled = true\n"
@@ -12,7 +13,7 @@ def test_approve_from_the_cli_continues_and_removes_the_label(world):
     j = world.job(job)
     assert j["waiting"]["who"] == "maintainer" and j["running_since"] is None
     asked = world.comments(1)[-1]
-    assert asked.startswith(f"{MARKER}\n### Factory: approve the spec before it is built")
+    assert asked.startswith(f"{MARKER}\n### 🤖 Factory: approve the spec")
     assert "**spec.md**" in asked and "1. It exists." in asked
     assert "factory:needs-human" in world.labels(1)
     assert world.answer(job, "approve") == [f"{job} #1: spec-approval APPROVE -> build"]
@@ -38,13 +39,22 @@ def test_a_posted_spec_folds_the_builders_sections_and_a_revision_leads_with_wha
     assert "spec.md holds v1" in prompt and "## Changes since v1" in prompt
 
 
+def test_an_asked_comment_is_headed_as_the_factory_and_signed_with_its_job(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    asked = world.comments(1)[-1]
+    assert asked.startswith(f"{MARKER}\n### 🤖 Factory: approve the spec\n")
+    assert "of job" not in "\n".join(asked.splitlines()[:4])
+    assert asked.endswith(footer("@operator", job, "spec-approval"))
+    assert f"for @operator · job `{job}`, step `spec-approval`" in asked
+
+
 def test_a_failing_label_does_not_lose_the_move_and_the_question_is_posted_once(world):
     world.configure(SPEC_APPROVAL)
     job = world.create(world.issue())
     world.set_gh(lambda state: state.update(fail="issue edit 1 --add-label factory:needs-human"))
     world.play(job, "spec-approval")
     assert world.job(job)["step"] == "spec-approval"
-    asked = [c for c in world.comments(1) if "approve the spec before it is built" in c]
+    asked = [c for c in world.comments(1) if "approve the spec" in c]
     assert len(asked) == 1
 
 
@@ -61,18 +71,20 @@ def test_changes_need_words_and_reach_the_spec_writer(world):
 def test_every_reply_is_recorded_on_the_issue_before_the_next_question(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     world.answer(job, "changes", "Check only the last 7 days.")      # from the CLI: the words are quoted
-    assert world.comments(1)[-1] == (f"{MARKER}\n### Factory: reply recorded\n\nChanges requested by @operator "
-                                     "at `spec-approval`:\n\n> Check only the last 7 days.\n\nNext step: `spec`.")
+    assert world.comments(1)[-1] == (f"{MARKER}\n### 🤖 Factory: reply recorded\n\nChanges requested by @operator "
+                                     "at `spec-approval`:\n\n> Check only the last 7 days.\n\nNext step: `spec`.\n\n"
+                                     + footer("@operator", job, "spec-approval"))
     world.next(job)
     world.spec(job)
     world.done(job)                                                  # asks for approval again
     world.comment(1, "/mfactory approve", "maintainer")
     assert world.next(job)[0] == f"{job} #1: spec-approval APPROVE -> build"
     asked_again, reply, recorded = world.comments(1)[-3:]
-    assert asked_again.startswith(f"{MARKER}\n### Factory: approve the spec before it is built")
+    assert asked_again.startswith(f"{MARKER}\n### 🤖 Factory: approve the spec")
     assert reply == "/mfactory approve"
-    assert recorded == (f"{MARKER}\n### Factory: reply recorded\n\n"
-                        "Approved by @maintainer at `spec-approval`.\n\nNext step: `build`.")
+    assert recorded == (f"{MARKER}\n### 🤖 Factory: reply recorded\n\n"
+                        "Approved by @maintainer at `spec-approval`.\n\nNext step: `build`.\n\n"
+                        + footer("@operator", job, "spec-approval"))
 
 
 def test_an_outcome_the_step_lacks_is_refused(world):
@@ -126,7 +138,8 @@ def test_a_plain_comment_is_answered_by_the_responder_and_the_job_keeps_waiting(
     assert "> Why a weekly window?" in (world.dir(job) / "comment-1.md").read_text()
     (world.dir(job) / "respond-1.md").write_text("VERDICT: ANSWERED\n\nThe issue asks for weekly totals.\n")
     assert world.done(job)[0].startswith("wait ")
-    assert world.comments(1)[-1] == f"{MARKER}\n### Factory: response\n\nThe issue asks for weekly totals."
+    assert world.comments(1)[-1] == (f"{MARKER}\n### 🤖 Factory: response\n\nThe issue asks for weekly totals.\n\n"
+                                     + footer("@operator", job, "spec-approval"))
     assert world.job(job)["step"] == "spec-approval"
     assert world.next(job)[0].startswith("wait ")       # the same comment isn't answered twice
 
@@ -134,7 +147,8 @@ def test_a_plain_comment_is_answered_by_the_responder_and_the_job_keeps_waiting(
 def test_reject_closes_the_job_and_posts_the_reason(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     assert world.answer(job, "reject", "Not now.") == [f"{job} #1: spec-approval REJECT -> rejected"]
-    assert world.comments(1)[-1] == f"{MARKER}\n### Factory: rejected\n\nRejected by @operator: Not now."
+    assert world.comments(1)[-1] == (f"{MARKER}\n### 🤖 Factory: rejected\n\nRejected by @operator: Not now.\n\n"
+                                     + footer("@operator", job))
     assert (world.dir(job) / "rejection.md").exists()
     assert world.labels(1) == []
     assert not (world.repo / ".worktrees" / job).exists()
@@ -147,7 +161,7 @@ def test_needs_info_asks_the_author_and_their_plain_answer_resumes_intake(world)
     world.intake(job, decision="NEEDS-INFO")
     assert world.done(job) == [f"{job} #{number}: intake NEEDS-INFO -> ask-author (waiting for the author (@alice))"]
     asked = world.comments(number)[-1]
-    assert "### Factory: intake has questions for the author" in asked and "1. Which?" in asked
+    assert "### 🤖 Factory: needs an answer from the author" in asked and "1. Which?" in asked
     assert "- or answer in plain words" in asked
     assert "factory:needs-info" in world.labels(number)
 
@@ -170,8 +184,9 @@ def test_the_operator_can_answer_for_the_author(world):
     world.intake(job, decision="NEEDS-INFO")
     world.done(job)
     world.answer(job, "answer", "Use the first.")
-    assert world.comments(number)[-2:] == ["Use the first.", f"{MARKER}\n### Factory: reply recorded\n\n"
-                                           "Answer from @operator taken at `ask-author`.\n\nNext step: `intake`."]
+    assert world.comments(number)[-2:] == ["Use the first.", f"{MARKER}\n### 🤖 Factory: reply recorded\n\n"
+                                           "Answer from @operator taken at `ask-author`.\n\nNext step: `intake`.\n\n"
+                                           + footer("@operator", job, "ask-author")]
     assert world.job(job)["step"] == "intake"
 
 
@@ -285,7 +300,7 @@ who = "maintainer"
 ask = "sign off this release"
 on = { APPROVE = "merge", REJECT = "rejected" }
 """)
-    assert "### Factory: sign off this release" in world.gh["prs"]["2"]["comments"][-1]["body"]
+    assert "### 🤖 Factory: sign off this release" in world.gh["prs"]["2"]["comments"][-1]["body"]
     world.answer(job, "approve")
     world.play(job)
     assert world.job(job)["step"] == "done"

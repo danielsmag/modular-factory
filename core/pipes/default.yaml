@@ -23,7 +23,7 @@ pipes:
       ask-author:
         type: human
         who: author
-        ask: intake has questions for the author
+        ask: needs an answer from the author
         shows: intake.md
         on:
           ANSWER: intake
@@ -39,7 +39,7 @@ pipes:
         enabled: false
         skip: APPROVE
         who: maintainer
-        ask: approve the spec before it is built
+        ask: approve the spec
         shows: spec.md
         on:
           APPROVE: build

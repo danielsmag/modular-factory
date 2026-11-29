@@ -87,7 +87,7 @@ def test_a_failing_verify_is_retried_then_fails_the_job_with_a_comment(world):
     j = world.job(job)
     assert j["step"] == "failed" and j["verify"]["attempt"] == 2
     comment = world.gh["prs"][str(j["pr"])]["comments"][-1]["body"]
-    assert comment.startswith(f"{MARKER}\n### Factory: verification failed")
+    assert comment.startswith(f"{MARKER}\n### 🤖 Factory: verification failed")
     assert "smoke broke" in comment
     assert world.next(job)[0].startswith(f"finished {job} #1: failed (The commands failed with exit 1.")
     assert (world.dir(job) / "verify.md").read_text().startswith("VERIFY: FAIL\n")

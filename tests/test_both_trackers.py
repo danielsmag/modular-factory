@@ -240,10 +240,10 @@ def side_by_side(world, until="spec-approval", extra=SPEC_APPROVAL):
 def test_github_and_jira_jobs_run_side_by_side(world):
     github_job, number, jira_job, key = side_by_side(world)
     assert world.job(github_job)["step"] == world.job(jira_job)["step"] == "spec-approval"
-    assert world.comments(number)[-1].startswith(f"{MARKER}\n### Factory: approve the spec before it is built")
+    assert world.comments(number)[-1].startswith(f"{MARKER}\n### 🤖 Factory: approve the spec")
     assert "factory:needs-human" in world.labels(number)
     assert world.jira.status(key) == "Spec approval"
-    assert any("approve the spec before it is built" in text for text in world.jira.comments(key))
+    assert any("approve the spec" in text for text in world.jira.comments(key))
 
 
 def test_each_job_reads_replies_from_its_own_tracker(world):

@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from . import checks, graph
+from .service.human import heading
 from .util import Refused, first_line, run, section, tail
 
 POLL_SECONDS = float(os.environ.get("FACTORY_VERIFY_POLL", "15"))
@@ -168,7 +169,7 @@ class Scripted:
                                          f"## Failures\n{detail}\n")
         job["last_file"] = "verify.md"
         sha = (job["merge_sha"] or "unknown")[:7]
-        text = (f"### Factory: verification failed\n\nJob `{job['id']}` merged this pull request as {sha}, "
+        text = (f"{heading('verification failed')}\n\nThe factory merged this pull request as {sha}, "
                 f"and the check after {step['after']} failed.\n\n{detail}")
         follow_up = ""
         try:
@@ -186,7 +187,7 @@ class Scripted:
             follow_up = f"\n\nThe factory could not open the follow-up ({step['on_failure']}): {e}"
         job["verify"]["follow_up"] = follow_up.strip()
         if job["pr"]:
-            self.gh.comment(job["pr"], text + follow_up)
+            self.gh.comment(job["pr"], self._signed(job, text + follow_up, job["step"]))
         return "FAIL"
 
     def _revert_pr(self, job):
