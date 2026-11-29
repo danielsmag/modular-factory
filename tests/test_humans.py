@@ -21,6 +21,16 @@ def test_approve_from_the_cli_continues_and_removes_the_label(world):
     assert world.job(job)["step"] == "ready-to-merge"
 
 
+def test_a_failing_label_does_not_lose_the_move_and_the_question_is_posted_once(world):
+    world.configure(SPEC_APPROVAL)
+    job = world.create(world.issue())
+    world.set_gh(lambda state: state.update(fail="issue edit 1 --add-label factory:needs-human"))
+    world.play(job, "spec-approval")
+    assert world.job(job)["step"] == "spec-approval"
+    asked = [c for c in world.comments(1) if "approve the spec before it is built" in c]
+    assert len(asked) == 1
+
+
 def test_changes_need_words_and_reach_the_spec_writer(world):
     job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
     with pytest.raises(Refused, match="CHANGES needs words"):
