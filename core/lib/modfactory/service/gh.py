@@ -93,7 +93,7 @@ class GitHub:
                 failed: str | None = _first_line(made) if made.returncode != 0 else None
             except Refused as e:
                 failed = str(e)
-            if failed:
+            if failed and "already exists" not in failed:  # listed past the cap, or made meanwhile: it is there
                 warnings.append(f"could not create label {name}: {failed}")
             else:
                 have.add(name)

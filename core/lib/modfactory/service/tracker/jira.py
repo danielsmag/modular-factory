@@ -294,8 +294,9 @@ class JiraTracker(OneTracker):
             "project": {"key": self._project_key()}, "summary": title,
             "description": adf.from_markdown(body), "issuetype": {"name": self.issue_type}}})
         key: str = created["key"]
+        # Jira takes one assignee, so a person named for this issue comes before the [issues] default.
         owners.warn(self._own(key, owners.merged(self.issue_labels, labels),
-                              owners.merged(self.issue_assignees, assignees)))
+                              owners.merged(assignees, self.issue_assignees)))
         if queue:
             target: str = board.queue_statuses(self.columns)[0]
             try:
