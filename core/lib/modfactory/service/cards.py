@@ -109,9 +109,9 @@ class Cards:
         tracker: Tracker = self.tracker.of(job["issue"])
         moved: str = "This card was moved" if move.get("by") is None else (
             f"{tracker.mention(move['by']['login'], move['by'].get('name'))} moved this card")
-        tracker.comment(job["issue"], (
-            f"{NOTE_HEADING}\n\n{moved} to `{move['to']}`. Job `{job['id']}` is at step "
-            f"`{name}`, so the card is back in `{tracker.status_for(name)}`.\n\n{why}"))
+        tracker.comment(job["issue"], self._signed(job, (
+            f"{NOTE_HEADING}\n\n{moved} to `{move['to']}`. This issue is at step "
+            f"`{name}`, so the card is back in `{tracker.status_for(name)}`.\n\n{why}"), name))
 
     def _settle_card(self, job: dict[str, Any], name: str, kind: str, data: Any) -> None:
         """Act on a card that is out of place and answers nothing: follow the mapping, or move it back."""

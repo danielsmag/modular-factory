@@ -19,6 +19,7 @@ from .scripted import Scripted
 from .service import GitHub, Humans
 from .service import tracker as trackers
 from .service.cards import Cards
+from .service.human import footer, heading
 from .store import Store
 from .telemetry.observe import Observer
 from .util import Refused, body, first_line, header, now, quote, run, section
@@ -59,6 +60,10 @@ class Factory(Humans, Cards, Scripted, Queue):
         """The account running the factory, as the job's tracker shows people."""
         tracker: trackers.Tracker = self.tracker.of(job["issue"])
         return tracker.mention(tracker.operator())
+
+    def _signed(self, job: dict[str, Any], text: str, step: str | None = None) -> str:
+        """`text` with the footer that names the factory version, the operator, the job and the step."""
+        return f"{text}\n\n{footer(self._operator(job), job['id'], step)}"
 
     def tag(self, job):
         return f"{job['id']} {self.tracker.ref(job['issue'])}"
@@ -260,7 +265,7 @@ class Factory(Humans, Cards, Scripted, Queue):
         job["finished_at"], job["running_since"] = now(), None
         if state == "rejected":
             reason = job.get("reason") or "No reason was given."
-            self.tracker.comment(job["issue"], f"### Factory: rejected\n\n{reason}")
+            self.tracker.comment(job["issue"], self._signed(job, f"{heading('rejected')}\n\n{reason}"))
             self.tracker.dequeue(job["issue"])
             if job["pr"] and not job["merge_sha"]:
                 self.gh.call("pr", "close", job["pr"], check=False)
@@ -731,8 +736,8 @@ class Factory(Humans, Cards, Scripted, Queue):
                          "rescoped": h.get("RESCOPED") == "yes"}
         if outcome == "ACCEPT":
             self.route(job)
-            title = f"### Factory intake: ACCEPT (risk {h['RISK']}, surfaces: {', '.join(surfaces) or 'none'})"
-            self.tracker.comment(job["issue"], f"{title}\n\n{body(path)}")
+            title: str = heading(f"intake accepted — risk {h['RISK']}")
+            self.tracker.comment(job["issue"], self._signed(job, f"{title}\n\n{body(path)}"))
         elif outcome == "REJECT":
             return body(path)
         return None
@@ -826,8 +831,8 @@ class Factory(Humans, Cards, Scripted, Queue):
         if not self.tracker.close_issue(job["issue"], reason):
             self.say(f"{ref} was already closed")
             return
-        self.tracker.comment(job["issue"],
-                             f"### Factory: issue closed by {self._operator(job)} ({reason})")
+        self.tracker.comment(job["issue"], self._signed(
+            job, heading(f"issue closed by {self._operator(job)} ({reason})")))
         self.say(f"closed {ref} ({reason})")
         if job["step"] not in graph.END_STATES:
             self.say(f"note: job {job['id']} is still at {job['step']}; "

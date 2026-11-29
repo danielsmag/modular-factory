@@ -41,6 +41,9 @@ Job: <id>. Step: <step>. Agent: <agent>. Round: <round>. Attempt: <attempt>. Job
   follow it.
 - Never change `factory.toml`, anything under `.factory/`, or a generated
   `mfactory-*` agent or skill file. The checks fail any branch that does.
+- When you mention other work, link its issue or ticket (`#123`, `PROJ-45`) or its
+  pull request. Never name it by factory job number: the people reading the issue
+  don't know those numbers.
 - Never mark a pull request ready, merge one, or deploy. The factory's script
   does the first two and nobody's agent does the third.
 

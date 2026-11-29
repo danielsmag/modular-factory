@@ -610,14 +610,21 @@ coding tool, a comment or a card move. The factory posts a short comment
 before the job moves on, so the issue or pull request tells the whole story:
 
 ```text
-### Factory: reply recorded
+### 🤖 Factory: reply recorded
 
 Changes requested by @ada at `spec-approval`:
 
 > Check only the last 7 days.
 
 Next step: `spec`.
+
+Posted by modular-factory 0.47.0 for @ada · job `007-some-title`, step `spec-approval`
 ```
+
+A comment the factory writes about a job starts with `### 🤖 Factory:` and ends with a
+footer like that one. The footer names the factory version, the person running
+the factory and the job, so a comment posted under their own login is still
+plainly the factory's.
 
 The person's words are quoted only when they came from the coding tool. Words
 from a comment are already on the thread. A rejection is not recorded twice:
