@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, graph
-from ..util import Refused, body, first_line, now, quote, version
+from ..util import FactoryError, Refused, body, first_line, now, quote, quoted_data_notice, version
 from .tracker.base import Tracker
 
 COMMAND = re.compile(r"\s*/(?:m)?factory[ \t]+([a-z][a-z-]*)\b[ \t]*(.*)", re.S)
@@ -236,6 +236,13 @@ class Humans:
             return login in who
         return self.tracker.can_write(login, job["issue"])
 
+    def _threads(self, job: dict[str, Any]) -> list[tuple[str, Any]]:
+        """The threads people write on for this job: its issue, and its pull request while that is open."""
+        threads: list[tuple[str, Any]] = [("issue", job["issue"])]
+        if self.tracker.of(job["issue"]).pr_threads and job["pr"] and not job["merge_sha"]:
+            threads.append(("pr", job["pr"]))
+        return threads
+
     def _find_reply(self, job, step):
         """The first comment after the factory's last one that answers this step, or None.
 
@@ -246,10 +253,7 @@ class Humans:
         """
         if step.get("replies") == "tool":
             return None
-        threads = [("issue", job["issue"])]
-        if self.tracker.of(job["issue"]).pr_threads and job["pr"] and not job["merge_sha"]:
-            threads.append(("pr", job["pr"]))
-        for kind, number in threads:
+        for kind, number in self._threads(job):
             comments = self.gh.comments(number) if kind == "pr" else self.tracker.comments(number)
             # The question is the factory's last comment that is not a note (a card moved back, a reply recorded).
             asked = [i for i, c in enumerate(comments) if c["factory"] and not is_note(c)]
@@ -273,6 +277,77 @@ class Humans:
                 elif responds(step) and c["body"].strip():
                     return "COMMENT", c["body"].strip(), login, c["id"], kind
         return None
+
+    # ---- Comments posted while a job runs ------------------------------------
+
+    def _all_comments(self, job: dict[str, Any]) -> list[dict[str, Any]]:
+        """Every comment on the job's threads, issue first."""
+        found: list[dict[str, Any]] = []
+        for kind, number in self._threads(job):
+            found += self.gh.comments(number) if kind == "pr" else self.tracker.comments(number)
+        return found
+
+    def _new_comments(self, job: dict[str, Any]) -> list[dict[str, Any]]:
+        """People's comments no step has read: not the factory's, a bot's or a command, and not handed on yet."""
+        known: set[Any] = set(job["consumed"]) | set(job["comments_seen"])
+        return [c for c in self._all_comments(job)
+                if not c["factory"] and c["id"] not in known and not is_bot(c["author"]["login"])
+                and not c["body"].lstrip().startswith(("/mfactory", "/factory"))]
+
+    def _hand_comments(self, job: dict[str, Any]) -> None:
+        """Pass comments posted since the job last looked to the next agent, and say so.
+
+        Comments from the author, the operator and people who can write to the repo go into
+        `new-comments-<k>.md`, which joins the job's context files. Anyone else's are only named in a note.
+        A job from before this was tracked starts from the comments there are now.
+        """
+        tracker: Tracker = self.tracker.of(job["issue"])
+        ref: str = tracker.ref(job["issue"])
+        try:
+            if "comments_seen" not in job:
+                job["comments_seen"] = [c["id"] for c in self._all_comments(job)]
+                self.store.save(job)
+                return
+            new: list[dict[str, Any]] = self._new_comments(job)
+            if not new:
+                return
+            operator: str = tracker.operator()
+            trusted: list[dict[str, Any]] = []
+            others: list[dict[str, Any]] = []
+            for c in new:
+                login: str = c["author"]["login"]
+                ok: bool = login in (job["author"], operator) or tracker.can_write(login, job["issue"])
+                (trusted if ok else others).append(c)
+        except FactoryError as error:
+            self.say(f"note: could not read comments on {ref}: {error}")
+            return
+        if trusted:
+            d: Path = self.dir(job)
+            k: int = len(list(d.glob("new-comments-*.md"))) + 1
+            lines: list[str] = [f"# New comments {k}", "", "Comments posted on the issue while the job ran.", "",
+                                *quoted_data_notice(tracker.label)]
+            for c in trusted:
+                who: str = tracker.mention(c["author"]["login"], c["author"].get("name"))
+                lines += ["", f"### {who}, {c['createdAt']}", "", quote(c["body"])]
+            name: str = f"new-comments-{k}.md"
+            (d / name).write_text("\n".join(lines) + "\n")
+            job.setdefault("context_files", []).append(name)
+            n: int = len(trusted)
+            self.say(f"note: {n} new comment{'s' if n > 1 else ''} on {ref} (by {self._names(tracker, trusted)}): "
+                     f"passed to agents in {name}")
+        if others:
+            n = len(others)
+            self.say(f"note: {n} comment{'s' if n > 1 else ''} on {ref} from {self._names(tracker, others)}, "
+                     "who can't write to the repo: not passed to agents")
+        job["comments_seen"] += [c["id"] for c in new]
+        self.store.save(job)
+
+    @staticmethod
+    def _names(tracker: Tracker, comments: list[dict[str, Any]]) -> str:
+        """The people who wrote these comments, each once, as the tracker shows them."""
+        people: dict[str, str] = {c["author"]["login"]: tracker.mention(c["author"]["login"], c["author"].get("name"))
+                                  for c in comments}
+        return ", ".join(people.values())
 
     def _apply_reply(self, job, outcome, text, login, comment_id=None, echo=True):
         """Record a person's reply to the human step the job is parked in, and move on.
