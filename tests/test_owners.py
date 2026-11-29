@@ -26,5 +26,16 @@ def test_factory_issues_jobs_and_prs_carry_their_owners(world):
     assert "label nope doesn't exist" in made.stderr
 
     unassigned = world.issue(title="Second thing")
-    world.create(unassigned)
+    job = world.create(unassigned)
     assert [a["login"] for a in world.gh["issues"][str(unassigned)]["assignees"]] == ["operator"]
+
+    world.play(job, until="build")
+    world.next(job)
+    world.build(job)
+    pr = next(iter(world.gh["prs"]))
+    world.set_gh(lambda state: state.update(fail=f"pr edit {pr} --add-assignee ghost"))
+    world.done(job)
+    record = world.gh["prs"][pr]
+    assert record["labels"] == [{"name": "team:data"}]
+    assert record["reviewRequests"] == [{"slug": "acme/data"}]
+    assert any("could not add assignee ghost" in line for line in world.said)
