@@ -1,6 +1,7 @@
 """What the factory asks of a tracker: the place jobs come from and people reply in."""
 
 import re
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from ...util import Refused
@@ -110,8 +111,17 @@ class Tracker(Protocol):
         """Take a rejected issue out of the queue."""
         ...
 
-    def create_issue(self, title: str, body: str, queue: bool = False) -> str:
-        """Open an issue and return its URL. With `queue`, it waits for a job."""
+    def create_issue(self, title: str, body: str, queue: bool = False, labels: Sequence[str] = (),
+                     assignees: Sequence[str] = ()) -> str:
+        """Open an issue and return its URL. With `queue`, it waits for a job.
+
+        `[issues]` labels and assignees go on it, with `labels` and `assignees` added. Setting them is best
+        effort: what cannot be set is a `warn` line on stderr, and the issue is still created.
+        """
+        ...
+
+    def assign(self, key: Key, login: str) -> str | None:
+        """Assign the issue to `login` (an account id on Jira). Best effort: a warning, or None when it worked."""
         ...
 
     def close_issue(self, key: Key, reason: str = "completed") -> bool:

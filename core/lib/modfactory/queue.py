@@ -20,6 +20,7 @@ class _QueueHost(Protocol):
     gh: GitHub
     tracker: Tracker | Trackers
     store: Store
+    say: Callable[[str], None]
 
     def _write_issue_md(self, job: dict[str, Any], issue: dict[str, Any] | None = None) -> dict[str, Any]: ...
 
@@ -122,6 +123,8 @@ class Queue:
         self.store.save(job)
         job = self.store.open(job_id)
         self._write_issue_md(job, issue)
+        if self.cfg["run"].get("assign_on_start", True) and not issue.get("assignees"):
+            self._assign_operator(key)
         _landed, skipped = self._enter(job, self._pipe(job)["run"]["start"])
         self._show_status(job)
         self.store.save(job)
@@ -130,6 +133,18 @@ class Queue:
             with observer.session(self, job):
                 observer.after_create(self, job, skipped)
         return job
+
+    def _assign_operator(self: _QueueHost, key: Key) -> None:
+        """`[run].assign_on_start`: the issue a job starts from gets the operator. Never stops the job."""
+        tracker: Tracker = self.tracker.of(key)
+        try:
+            login: str = tracker.operator()
+        except Refused as e:
+            self.say(f"note: {tracker.ref(key)} was not assigned: could not tell who the operator is ({e})")
+            return
+        warning: str | None = tracker.assign(key, login)
+        if warning:
+            self.say(f"note: {warning}")
 
     def _picks(self: _QueueHost) -> Callable[[dict[str, Any]], bool]:
         """Which queued issues `queue` offers as new jobs: `[run].pick`, `authors` and `assignees`.

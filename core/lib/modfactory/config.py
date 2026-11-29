@@ -528,6 +528,14 @@ def a_string_list(v):
     return None if ok else "must be a list of non-empty strings"
 
 
+def a_label_list(value: object) -> str | None:
+    """Label names for every tracker, or a table of them per tracker. Unlike people, one list fits both."""
+    lists: list[object] = list(value.values()) if isinstance(value, dict) else [value]
+    if lists and all(a_string_list(item) is None for item in lists):
+        return None
+    return "must be a list of label names, or a table of them per tracker"
+
+
 TOOL_NAME = re.compile(r"[A-Za-z][A-Za-z0-9_*-]*")
 
 
@@ -827,7 +835,9 @@ TABLES = {
     "run": {"concurrency": an_int(1), "start": a_filled_string, "escalate_to": a_filled_string, "pipe": a_string,
             "pipeline": a_string,
             "pick": one_of("all", "mine"), "report_problems": a_bool,
-            "authors": a_login_list, "assignees": a_login_list},
+            "authors": a_login_list, "assignees": a_login_list, "assign_on_start": a_bool},
+    "issues": {"labels": a_label_list, "assignees": a_login_list},
+    "pr": {"labels": a_string_list, "assignees": a_login_list, "reviewers": a_string_list},
     "workspace": {"concurrency": an_int(1)},
     "checks": {"commands": a_string_list, "timeout_minutes": an_int(1)},
     "labels": {"queue": a_filled_string, "needs_info": a_filled_string, "needs_human": a_filled_string},
@@ -973,7 +983,8 @@ def check(cfg):
     run_people: dict[str, Callable[[object], str | None]] = (
         {"authors": skip, "assignees": skip} if both
         else {"authors": a_jira_account_list, "assignees": a_jira_account_list} if uses_jira else {})
-    tables = TABLES | {"run": TABLES["run"] | run_people}
+    tables = TABLES | {"run": TABLES["run"] | run_people,
+                       "issues": TABLES["issues"] | ({"assignees": run_people["assignees"]} if run_people else {})}
     human_keys = STEP_KEYS["human"] | ({"who": skip} if both else {"who": a_jira_who} if uses_jira else {})
     for name, spec in tables.items():
         test_table(name, d.get(name, {}), spec)
@@ -982,6 +993,10 @@ def check(cfg):
         for key in ("authors", "assignees"):
             if key in run_table:
                 out.extend(_per_tracker_problems("run", key, run_table[key], kinds, PEOPLE_CHECKS, every=False))
+    issues_table: object = d.get("issues")
+    if both and isinstance(issues_table, dict) and "assignees" in issues_table:
+        out.extend(_per_tracker_problems("issues", "assignees", issues_table["assignees"], kinds, PEOPLE_CHECKS,
+                                         every=False))
     if cfg.sources.get(("workspace", "concurrency")) == FILE:
         out.append("[workspace].concurrency is the cap across projects. Set it in workspace.toml, "
                    "or pass --concurrency to `mfactory workspace queue`.")

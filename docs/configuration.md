@@ -117,6 +117,7 @@ concurrency = 3
 | `[run] report_problems` | `false` | Open a GitHub issue when a job escalates (a step's `max` is reached, or build, approve or verify hands it to a person). One issue per job, without the queue label so the factory does not pick it up. |
 | `[run] authors` | `[]` | Also offer issues these logins opened. `"@me"` is the operator. Once `authors`, `assignees` or `pick = "mine"` names anyone, an issue is offered only if its author or one of its assignees is named. |
 | `[run] assignees` | `[]` | Also offer issues assigned to these logins. `"@me"` is the operator. |
+| `[run] assign_on_start` | `true` | A job started from an issue with no assignee assigns the operator to it. An issue that already has an assignee is left alone. A token whose user cannot be read (a workflow `GITHUB_TOKEN` without `FACTORY_OPERATOR`) skips it with a note. Set `false` to never assign. |
 
 `pr_title` is what the agents are shown. `pr_title_pattern` is what the script
 checks. Either may be set alone. The check runs for every merge method. When
@@ -1353,6 +1354,7 @@ account, and that line is how it tells its comments from ones the operator typed
   starts with `Refs PROJ-123`, so Jira's development panel links them. `branch_pattern` must accept that branch.
 - `[project] issue_link = "closes"` is refused when Jira is the only tracker: a pull request cannot close a Jira
   issue. With both trackers it applies to the GitHub issues.
+- `[issues]` sets labels and the assignee on a card the factory files: `labels` as Jira labels, and one assignee by account id. A call that fails is reported as a warning and skipped, and acli does not check the account in `doctor`.
 - `[labels]` is not used. The queue column and the step columns say what the labels said.
 - Asks are posted on the Jira issue only, and comments on the pull request are not read as replies. A pull
   request merged by hand still continues the job.
@@ -1528,6 +1530,9 @@ step = 10
 | `[labels] queue` | Issues with this label are built. `[labels]` is for GitHub issues; a Jira board uses its columns. |
 | `[labels] needs_info` | Put on an issue while its author is being asked. |
 | `[labels] needs_human` | Put on an issue while a maintainer, the operator, or a named login is being asked. |
+| `[issues] labels` | Added to every issue the factory opens, next to the queue label. A label that does not exist is created (never with `--force`). A list for every tracker, or a table per tracker. On Jira they are the card's labels. |
+| `[issues] assignees` | Assigned to every issue the factory opens. `"@me"` is the operator. With two trackers, name people per tracker: `{ github = ["@me"], jira = ["712020:..."] }`. Jira takes one assignee and an account id, so the first one is used. |
+| `[pr] labels`, `assignees`, `reviewers` | Set on the job's pull request, and on a revert pull request, right after it opens. `assignees` are GitHub logins (`"@me"` is the operator); `reviewers` are users or `"org/team"`. A call that fails is reported as a note and skipped: it never fails the build. |
 | `[paths] worktrees` | Where each job's worktree goes, relative to the repository. Keep it ignored by git. |
 | `[paths] pipes` | The folder of the pipe YAML files, relative to the repository. Default `factory/pipes`. |
 | `[paths] protected` | Patterns of files no job may change or delete. `*` also matches `/`. A job may add new files that match. |

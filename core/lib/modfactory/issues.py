@@ -8,6 +8,7 @@ has a job is moved with `mfactory move`, by step, so the job and its card stay t
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -113,12 +114,16 @@ def show_issue(factory: Factory, ref: str, as_json: bool) -> int:
     return 0
 
 
-def create_issue(factory: Factory, kind: str | None, title: str, body: str, queue: bool) -> int:
-    """`issue create`: open an issue. Only `--queue` puts it where the factory picks it up."""
+def create_issue(factory: Factory, kind: str | None, title: str, body: str, queue: bool,
+                 labels: Sequence[str] = (), assignees: Sequence[str] = ()) -> int:
+    """`issue create`: open an issue. Only `--queue` puts it where the factory picks it up.
+
+    `labels` and `assignees` are added to `[issues]`; what cannot be set is a warning on stderr.
+    """
     if not title.strip():
         raise Refused("the issue needs a title")
     target: Any = factory.tracker.member(kind) if kind else factory.tracker.primary
-    url: str = target.create_issue(title.strip(), body, queue=queue)
+    url: str = target.create_issue(title.strip(), body, queue=queue, labels=labels, assignees=assignees)
     print(url)
     if not queue:
         print("note: not in the factory's queue; `mfactory issue create --queue` or "

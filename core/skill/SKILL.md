@@ -385,6 +385,10 @@ machine, each with what it is for.
 
 ```bash
 .factory/bin/mfactory issue guide                 # once per conversation, before the first change
+.factory/bin/mfactory issue create --queue --label team:data --assignee alice "Short imperative title" <<'FACTORY_REPLY'
+<when the user names a team or a person>
+FACTORY_REPLY
+
 .factory/bin/mfactory issue create --queue "Short imperative title" <<'FACTORY_REPLY'
 <the text, in the user's words>
 FACTORY_REPLY
@@ -408,6 +412,13 @@ FACTORY_REPLY
   Queueing is not running: report the issue and its address, and that
   `/mfactory run <n>` builds it; start nothing. `issue create` run by hand
   without `--queue` stays out of the queue.
+- When the user names a team or a person for a new issue, pass `--label` and
+  `--assignee` (each repeatable). They add to the `[issues]` defaults. For a
+  team, use the matching label from `gh label list` (on Jira, the label the
+  user said); a label that does not exist is skipped with a warning, not
+  created. For a person, use the login or Jira account id they gave, or one
+  found among the repo's assignable users or the Jira people search. If
+  nothing clearly matches, ask instead of guessing.
 - `issue move` sets a Jira status by name. `issue show` lists the statuses a
   card can move to. A card with a running job refuses, because its card follows
   the job: offer `move <job> <step>` instead (see "Moving a job by hand").

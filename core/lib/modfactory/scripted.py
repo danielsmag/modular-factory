@@ -207,10 +207,13 @@ class Scripted:
                 run(["git", "revert", "--abort"], cwd=path, check=False)
                 raise Refused(f"`git revert {sha[:7]}` did not apply cleanly")
             run(["git", "push", "-u", "origin", branch], cwd=path)
-            return self.gh.call(
+            url: str = self.gh.call(
                 "pr", "create", "--draft", "--base", base, "--head", branch,
                 "--title", f"Revert #{job['pr']}: {job['title']}", "--body-file", "-",
                 input=f"Reverts #{job['pr']} ({sha[:7]}). The factory's check after merging failed; "
                       f"see the comment on #{job['pr']}. Opened as a draft for a person to decide.").stdout.strip()
+            for warning in self._own_pr(url.rsplit("/", 1)[-1]):
+                self.say(f"note: {warning}")
+            return url
         finally:
             self._remove_worktree(path, branch)

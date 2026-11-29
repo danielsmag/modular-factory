@@ -16,7 +16,7 @@ from . import activity, checks, cost, graph, plan_usage, status
 from .config import RISKS, shown_agent
 from .queue import Queue
 from .scripted import Scripted
-from .service import GitHub, Humans
+from .service import GitHub, Humans, owners
 from .service import tracker as trackers
 from .service.cards import Cards
 from .service.human import STATUS_HEADING, feedback_numbers, footer, heading
@@ -820,9 +820,33 @@ class Factory(Humans, Cards, Scripted, Queue):
             if len(prs) != 1:
                 raise Refused(f"expected one open PR from {job['branch']}, found {len(prs)}")
             job["pr"], job["pr_url"] = prs[0]["number"], prs[0]["url"]
+            for warning in self._own_pr(job["pr"]):
+                self.say(f"note: {warning}")
         self._require_pr_title(job)
         self._require_issue_link(job)
         return None
+
+    def _own_pr(self, number: object) -> list[str]:
+        """`[pr]`: put the configured labels, assignees and reviewers on a pull request the job opened.
+
+        Best effort: returns what could not be set. Runs once, when the job first learns the pull request.
+        """
+        labels, assignees, reviewers = owners.pr_owners(self.cfg)
+        if not (labels or assignees or reviewers):
+            return []
+        people, warnings = owners.resolve_me(assignees, self._github_login)
+        return warnings + self.gh.add_to("pr", number, labels=labels, assignees=people, reviewers=reviewers,
+                                         create=labels)
+
+    def _github_login(self) -> str:
+        """The operator's GitHub login: the GitHub tracker's, which honours FACTORY_OPERATOR, else `gh api user`."""
+        github: Any = next((t for t in self.tracker.members if t.kind == "github"), None)
+        if github is not None:
+            return github.operator()
+        found: object = self.gh.json("api", "user")
+        if not isinstance(found, dict) or not isinstance(found.get("login"), str):
+            raise Refused("`gh api user` did not say who you are")
+        return found["login"]
 
     def _require_pr_title(self, job: dict[str, Any]) -> None:
         """Refuse a READY build whose pull request title misses `[project].pr_title_pattern` or the tracker's rule."""

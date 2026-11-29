@@ -57,6 +57,19 @@ concurrency = 3
 # The pipe a new job runs when `/mfactory run` gets no --pipe. Unset, a
 # project with one pipe runs it, and with several /mfactory run asks which.
 # pipe = "default"
+# A job started from an issue nobody is assigned to assigns you. Off:
+# assign_on_start = false
+
+# Labels and people the factory puts on the issues it opens and on the build
+# step's pull request. "@me" is you. A missing label is created.
+# [issues]
+# labels = ["team:data"]
+# assignees = ["@me"]
+#
+# [pr]
+# labels = ["team:data"]
+# assignees = ["@me"]
+# reviewers = ["acme/data-team"]
 
 [checks]
 # Commands run in order in the job's worktree with `bash -c`. The first non-zero exit fails the step.

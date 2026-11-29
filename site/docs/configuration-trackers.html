@@ -137,6 +137,7 @@ token_file = ".secrets/jira"    # optional. One line, the token only</code></pre
     <li>A job's issue is its Jira key, such as <code>PROJ-123</code>: <code>/mfactory run PROJ-123</code>, <code>mfactory answer PROJ-123 approve</code>.</li>
     <li>The branch is <code>&lt;branch_prefix&gt;PROJ-123-&lt;job id&gt;</code>, the pull request title must contain the key, and its body starts with <code>Refs PROJ-123</code>, so Jira's development panel links them. <code>branch_pattern</code> must accept that branch.</li>
     <li><code>[project] issue_link = "closes"</code> is refused when Jira is the only tracker: a pull request cannot close a Jira issue. With both trackers it applies to the GitHub issues.</li>
+    <li><code>[issues]</code> sets labels and one assignee, by account id, on a card the factory files. A call that fails is reported as a warning and skipped.</li>
     <li><code>[labels]</code> is not used. The queue column and the step columns say what the labels said.</li>
     <li>Asks are posted on the Jira issue only, and comments on the pull request are not read as replies. A pull request merged by hand still continues the job.</li>
     <li><code>mfactory close issue</code> moves the card to the status of <code>done</code>, or of <code>rejected</code> with <code>--not-planned</code>.</li>

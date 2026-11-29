@@ -12,10 +12,12 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from typing import Any
 
 from ... import board, config
 from ...util import Refused, run
+from .. import owners
 from . import adf
 from .base import RELATION_TEXT, Key
 from .jira import KEY, KEYS_PER_CALL, JiraTracker, _same, _status_name
@@ -65,7 +67,8 @@ def from_config(cfg, gh=None) -> JiraTracker:
     use_acli: bool = via == "acli" or (via == "auto" and not ready and shutil.which("acli") is not None)
     cls: type[JiraTracker] = AcliJiraTracker if use_acli else JiraTracker
     return cls(settings, steps=config.all_steps(cfg), start=cfg["run"]["start"], escalate=cfg["run"]["escalate_to"],
-               repo=cfg.repo)
+               repo=cfg.repo, issue_labels=owners.issue_labels(cfg, "jira"),
+               issue_assignees=owners.issue_assignees(cfg, "jira"))
 
 
 class AcliJiraTracker(JiraTracker):
@@ -179,7 +182,8 @@ class AcliJiraTracker(JiraTracker):
         """acli's link command is not one the factory relies on, so the relation is said in a comment."""
         self.comment(key, f"{RELATION_TEXT[relation]} {other}")
 
-    def create_issue(self, title: str, body: str, queue: bool = False) -> str:
+    def create_issue(self, title: str, body: str, queue: bool = False, labels: Sequence[str] = (),
+                     assignees: Sequence[str] = ()) -> str:
         res = self._with_file(adf.from_markdown(body), "jira", "workitem", "create", "--summary", title,
                               "--project", self._project_key(), "--type", self.issue_type, "--json",
                               flag="--description-file")
@@ -193,12 +197,31 @@ class AcliJiraTracker(JiraTracker):
             if named is None:
                 raise Refused(f"acli created an issue and did not say its key: {res.stdout.strip()[:200]}")
             key = named.group()
+        owners.warn(self._own(key, owners.merged(self.issue_labels, labels),
+                              owners.merged(self.issue_assignees, assignees)))
         if queue:
             try:
                 self._to_status(key, board.queue_statuses(self.columns)[0], f"[tracker.jira.columns].{board.QUEUE}")
             except Refused as error:
                 raise Refused(f"{key} was created, but its card is not in the queue: {error}") from None
         return self._url(key)
+
+    def _add_labels(self, key: str, labels: list[str]) -> str | None:
+        """On an issue just filed, which has no labels yet, so setting them is adding them."""
+        try:
+            res = self._acli("jira", "workitem", "edit", "--key", key, "--labels", ",".join(labels), "--yes",
+                             check=False)
+        except Refused as e:
+            return str(e)
+        return None if res.returncode == 0 else self._said(res)
+
+    def assign(self, key: Key, login: str) -> str | None:
+        try:
+            res = self._acli("jira", "workitem", "assign", "--key", str(key), "--assignee", login, "--yes",
+                             check=False)
+        except Refused as e:
+            return f"could not assign {key} to {login}: {e}"
+        return None if res.returncode == 0 else f"could not assign {key} to {login}: {self._said(res)}"
 
     # -- people
 
@@ -306,3 +329,5 @@ class AcliJiraTracker(JiraTracker):
         if needy and not self.maintainers:
             warn("Jira through acli cannot tell who may be assigned an issue: set [tracker.jira].maintainers, "
                  f"or only the operator can answer {', '.join(needy)}")
+        if self.issue_assignees:
+            warn("Jira through acli: [issues].assignees are not checked; a wrong one is skipped with a warning")

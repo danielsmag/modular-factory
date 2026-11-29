@@ -35,6 +35,7 @@ pick = "all"              # "mine": only issues the operator opened or is assign
 authors = []              # also pick issues these logins opened; "@me" is the operator
 assignees = []            # also pick issues assigned to these logins; "@me" is the operator
 # With two trackers, name people per tracker: authors = { github = ["alice"], jira = ["712020:..."] }
+assign_on_start = true    # a job started from an unassigned issue assigns the operator
 
 [planner]
 enabled = true            # the planner scans open tickets across projects for duplicates, dependencies and conflicts
@@ -106,6 +107,16 @@ maintainers = []          # Jira account ids; empty means anyone who can be assi
 queue = "factory"
 needs_info = "factory:needs-info"
 needs_human = "factory:needs-human"
+
+# Who owns what the factory creates. A label that is missing is created; an existing one is left as it is.
+[issues]
+labels = []               # added to every issue the factory opens, next to the queue label
+assignees = []            # "@me" is the operator. With two trackers: { github = ["@me"], jira = ["712020:..."] }
+
+[pr]
+labels = []               # added to the build step's pull request
+assignees = []            # GitHub logins; "@me" is the operator
+reviewers = []            # GitHub users or "org/team"
 
 [paths]
 worktrees = ".worktrees"
