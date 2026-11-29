@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..graph import END_STATES
+from ..service.human import footer, heading
 from ..service.tracker import Key
 from ..service.tracker.base import RELATION_TEXT
 from ..util import Refused
@@ -140,7 +141,10 @@ def _close_duplicate(refs: _Refs, close: str, keep: str) -> str:
     job: dict[str, Any] | None = job_of(factory, key)
     if job is None:
         if factory.tracker.close_issue(key, "not planned"):
-            factory.tracker.comment(key, f"### Factory: issue closed by {_operator(factory, key)} (not planned)")
+            tracker: Any = factory.tracker.of(key)
+            who: str = tracker.mention(tracker.operator())
+            factory.tracker.comment(
+                key, f"{heading(f'issue closed by {who} (not planned)')}\n\n{footer(who)}")
     else:
         factory.close_issue(job["id"], not_planned=True)
         if factory.store.read(job["id"])["step"] not in END_STATES:

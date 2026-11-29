@@ -32,8 +32,8 @@ def test_happy_path_waits_for_a_person_to_merge(world):
     assert world.calls("pr merge") == []
     assert "feature-1-1.txt" not in subprocess.run(["git", "ls-tree", "--name-only", "main"], cwd=world.origin,
                                                     capture_output=True, text=True).stdout
-    posted = [c for c in world.comments(number) if "### Factory status" not in c]  # the status comment is edited
-    assert posted[0].startswith(f"{MARKER}\n### Factory intake: ACCEPT (risk low, surfaces: none)")
+    posted = [c for c in world.comments(number) if "### 🤖 Factory: status" not in c]  # the status comment is edited
+    assert posted[0].startswith(f"{MARKER}\n### 🤖 Factory: intake accepted — risk low")
 
 
 def test_opt_in_auto_merge_merges_and_cleans_up(world):
@@ -253,7 +253,7 @@ def test_intake_reject_ends_the_job_and_tells_the_author(world):
     world.next(job)
     world.intake(job, decision="REJECT")
     assert world.done(job) == [f"{job} #{number}: intake REJECT -> rejected"]
-    assert world.comments(number)[-1].startswith(f"{MARKER}\n### Factory: rejected\n\n## Summary")
+    assert world.comments(number)[-1].startswith(f"{MARKER}\n### 🤖 Factory: rejected\n\n## Summary")
     assert "factory" not in world.labels(number)
     assert world.next(job)[0].startswith(f"finished {job} #{number}: rejected")
 
@@ -312,7 +312,7 @@ def test_approver_escalation_asks_a_maintainer_on_the_pull_request(world):
     j = world.job(job)
     pr = world.gh["prs"][str(j["pr"])]
     assert pr["isDraft"] is False
-    assert "### Factory: this job needs a maintainer" in pr["comments"][-1]["body"]
+    assert "### 🤖 Factory: this job needs a maintainer" in pr["comments"][-1]["body"]
     assert "**decision.md**" in pr["comments"][-1]["body"]
     assert "factory:needs-human" in world.labels(1)
 

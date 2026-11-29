@@ -610,20 +610,27 @@ coding tool, a comment or a card move. The factory posts a short comment
 before the job moves on, so the issue or pull request tells the whole story:
 
 ```text
-### Factory: reply recorded
+### 🤖 Factory: reply recorded
 
 Changes requested by @ada at `spec-approval`:
 
 > Check only the last 7 days.
 
 Next step: `spec`.
+
+Posted by modular-factory 0.47.0 for @ada · job `007-some-title`, step `spec-approval`
 ```
+
+A comment the factory writes about a job starts with `### 🤖 Factory:` and ends with a
+footer like that one. The footer names the factory version, the person running
+the factory and the job, so a comment posted under their own login is still
+plainly the factory's.
 
 The person's words are quoted only when they came from the coding tool. Words
 from a comment are already on the thread. A rejection is not recorded twice:
 the `rejected` comment already names who rejected the job and why.
 
-### Factory status
+### Status comment
 
 On GitHub each job also gets one status comment on its issue. The factory edits
 it at every move instead of posting a new one, so the issue always shows where
@@ -631,7 +638,7 @@ the job is. It is a checklist of the pipe's main path, with the step the job is
 at in bold, since when, and who it waits for when it is a human step:
 
 ```text
-### Factory status: spec-approval
+### 🤖 Factory: status — spec-approval
 - [x] intake — ACCEPT
 - [x] spec — DONE
 - [ ] **spec-approval** ⏳ waiting for a maintainer since 2026-11-29 13:03 UTC

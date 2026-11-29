@@ -50,7 +50,7 @@ def render(job: dict[str, Any], steps: dict[str, Any], start: str, who_line: str
         left: list[int] = [path.index(entry["step"]) for entry in job["history"] if entry["step"] in path]
         pos = left[-1] + 1 if left else 0
 
-    heading: str = f"{STATUS_HEADING}: {current}" + (f" (round {job['round']})" if job["round"] > 0 else "")
+    heading: str = f"{STATUS_HEADING} — {current}" + (f" (round {job['round']})" if job["round"] > 0 else "")
     lines: list[str] = [heading]
     for i, name in enumerate(path):
         if i < pos and name in last:

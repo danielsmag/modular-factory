@@ -6,15 +6,36 @@ from pathlib import Path
 from typing import Any
 
 from .. import config, graph
-from ..util import Refused, body, first_line, now, quote
+from ..util import Refused, body, first_line, now, quote, version
 from .tracker.base import Tracker
 
 COMMAND = re.compile(r"\s*/(?:m)?factory[ \t]+([a-z][a-z-]*)\b[ \t]*(.*)", re.S)
 NEEDS_TEXT = {"CHANGES", "FEEDBACK", "REJECT", "ANSWER"}
-NOTE_HEADING = "### Factory: the card was moved back"
-REPLY_HEADING = "### Factory: reply recorded"
-STATUS_HEADING = "### Factory status"
-RESPONSE_HEADING = "### Factory: response"
+HEADING = "### 🤖 Factory: "
+
+
+def heading(title: str) -> str:
+    """The first line of every comment the factory writes."""
+    return HEADING + title
+
+
+def footer(operator: str, job_id: str | None = None, step: str | None = None) -> str:
+    """The last line of a factory comment: who posted it, for whom, and which job and step it belongs to.
+
+    Plain text with backticks only, since Jira's comment writer handles nothing more.
+    """
+    line: str = f"Posted by modular-factory {version()} for {operator}"
+    if job_id:
+        line += f" · job `{job_id}`" + (f", step `{step}`" if step else "")
+    return line
+
+
+NOTE_HEADING = heading("the card was moved back")
+REPLY_HEADING = heading("reply recorded")
+RESPONSE_HEADING = heading("response")
+STATUS_HEADING = heading("status")
+# Notes posted before the heading changed. A parked job can still have them on its thread.
+LEGACY_NOTES = ("### Factory: the card was moved back", "### Factory: reply recorded", "### Factory: response")
 # A plain comment is answered by the responder agent. These are the outcomes it may pass on, beside ANSWERED,
 # which answers the comment and leaves the job waiting. It never approves, rejects or merges.
 RESPONDER_OUTCOMES = ("CHANGES", "FEEDBACK")
@@ -64,8 +85,8 @@ def is_note(comment: dict[str, Any]) -> bool:
     It asks nobody anything, so comments after it still answer the question before it.
     """
     text: str = str(comment.get("body") or "").lstrip()
-    notes: tuple[str, ...] = (NOTE_HEADING, REPLY_HEADING, RESPONSE_HEADING, STATUS_HEADING)
-    return bool(comment.get("factory")) and text.startswith(notes)
+    return bool(comment.get("factory")) and text.startswith(
+        (NOTE_HEADING, REPLY_HEADING, RESPONSE_HEADING, STATUS_HEADING, *LEGACY_NOTES))
 
 
 def is_bot(login: str) -> bool:
@@ -151,7 +172,7 @@ class Humans:
         operator: str = tracker.operator() if who == "operator" else ""
 
         title: str = ask_title(who, step.get("ask") or "", tracker.mention)
-        parts = [f"### Factory: {title}", f"Step `{name}` of job `{job['id']}`."]
+        parts = [heading(title)]
         if who == "operator" or isinstance(who, list):
             parts.append(f"Waiting for {self._audience(job, who)}.")
         if job.get("reason"):
@@ -181,7 +202,8 @@ class Humans:
             how.append(f"- or merge {this_pr} to approve it as it is")
         elif open_pr and step.get("pr_ready"):
             how.append(f"- or merge {this_pr} yourself; the factory will continue from there")
-        text = "\n\n".join(parts)[:tracker.comment_limit] + "\n\n---\n" + "\n".join(how)
+        # The footer goes after the cut, so a long comment never loses it.
+        text = self._signed(job, "\n\n".join(parts)[:tracker.comment_limit] + "\n\n---\n" + "\n".join(how), name)
 
         if step.get("pr_ready") and open_pr and (self.gh.pr(job["pr"], "isDraft") or {}).get("isDraft"):
             self.gh.call("pr", "ready", job["pr"])
@@ -335,7 +357,7 @@ class Humans:
         if not answer:
             raise Refused(f"{rel} has no reply below its first line")
         tracker: Tracker = self.tracker.of(job["issue"])
-        text: str = f"{RESPONSE_HEADING}\n\n{answer}"[:tracker.comment_limit]
+        text: str = self._signed(job, f"{RESPONSE_HEADING}\n\n{answer}"[:tracker.comment_limit], name)
         if r["thread"] == "pr" and job["pr"]:
             self.gh.comment(job["pr"], text)
         else:
@@ -359,7 +381,7 @@ class Humans:
         lead: str = REPLY_LEADS.get(outcome, "{who} replied " + outcome + " at `{step}`").format(who=who, step=name)
         parts: list[str] = [REPLY_HEADING, f"{lead}:\n\n{quote(quoted)}" if quoted else f"{lead}."]
         parts.append(f"Next step: `{landed}`.")
-        text: str = "\n\n".join(parts)
+        text: str = self._signed(job, "\n\n".join(parts), name)
         if (job.get("waiting") or {}).get("asked_on") == "pr" and job["pr"]:
             self.gh.comment(job["pr"], text)
         else:
