@@ -197,8 +197,9 @@ class AcliJiraTracker(JiraTracker):
             if named is None:
                 raise Refused(f"acli created an issue and did not say its key: {res.stdout.strip()[:200]}")
             key = named.group()
+        # Jira takes one assignee, so a person named for this issue comes before the [issues] default.
         owners.warn(self._own(key, owners.merged(self.issue_labels, labels),
-                              owners.merged(self.issue_assignees, assignees)))
+                              owners.merged(assignees, self.issue_assignees)))
         if queue:
             try:
                 self._to_status(key, board.queue_statuses(self.columns)[0], f"[tracker.jira.columns].{board.QUEUE}")
