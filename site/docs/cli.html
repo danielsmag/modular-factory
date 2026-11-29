@@ -137,8 +137,8 @@
     <p>One issue: its text, comments, URL, job, and the statuses a Jira card can move to.</p>
   </div>
   <div class="def">
-    <div class="def-h"><code>issue create &lt;title&gt;</code> <span class="chip">--tracker</span> <span class="chip">--queue</span></div>
-    <p>Open an issue; its text comes on standard input. It stays out of the factory's queue unless <code>--queue</code>, so a test issue starts no job. An issue opened through <code>/mfactory</code> passes <code>--queue</code>, unless you call it a test or say it is not for the factory.</p>
+    <div class="def-h"><code>issue create &lt;title&gt;</code> <span class="chip">--tracker</span> <span class="chip">--queue</span> <span class="chip">--label</span> <span class="chip">--assignee</span></div>
+    <p><code>--label</code> and <code>--assignee</code> repeat and add to <code>[issues]</code> in <code>factory.toml</code>. A label that does not exist is skipped with a warning. Open an issue; its text comes on standard input. It stays out of the factory's queue unless <code>--queue</code>, so a test issue starts no job. An issue opened through <code>/mfactory</code> passes <code>--queue</code>, unless you call it a test or say it is not for the factory.</p>
   </div>
   <div class="def">
     <div class="def-h"><code>issue comment &lt;issue&gt; [text...]</code></div>
