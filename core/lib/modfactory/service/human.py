@@ -12,6 +12,7 @@ COMMAND = re.compile(r"\s*/(?:m)?factory[ \t]+([a-z][a-z-]*)\b[ \t]*(.*)", re.S)
 NEEDS_TEXT = {"CHANGES", "FEEDBACK", "REJECT", "ANSWER"}
 NOTE_HEADING = "### Factory: the card was moved back"
 REPLY_HEADING = "### Factory: reply recorded"
+STATUS_HEADING = "### Factory status"
 # How each outcome's reply is told on the thread. Any other outcome reads "<who> replied <OUTCOME> at <step>".
 REPLY_LEADS: dict[str, str] = {
     "APPROVE": "Approved by {who} at `{step}`",
@@ -22,9 +23,9 @@ REPLY_LEADS: dict[str, str] = {
 
 
 def is_note(comment: dict[str, Any]) -> bool:
-    """A factory comment that tells what happened (a card moved back, a reply recorded). It asks nobody anything."""
+    """A factory comment that tells what happened (a card moved back, a reply recorded, the status). It asks nothing."""
     text: str = str(comment.get("body") or "").lstrip()
-    return bool(comment.get("factory")) and text.startswith((NOTE_HEADING, REPLY_HEADING))
+    return bool(comment.get("factory")) and text.startswith((NOTE_HEADING, REPLY_HEADING, STATUS_HEADING))
 
 
 def _at(login: str, name: str | None = None) -> str:
@@ -291,8 +292,7 @@ class Humans:
         entry = {"step": old, "outcome": "MERGED-BY-HAND", "entered_at": job["entered_at"], "at": now(),
                  "entered_seq": job.get("entry_seq"), "reason": f"PR #{job['pr']} was merged on GitHub"}
         job["reason"] = None
-        landed, skipped = self._enter(job, target)
-        job["history"].append(entry | {"to": landed, "skipped": skipped})
+        landed, skipped = self._arrive(job, entry, target)
         self.store.save(job)
         self.say(f"{self.tag(job)}: PR #{job['pr']} was merged by hand -> {landed}")
         return True

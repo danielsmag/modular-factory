@@ -21,6 +21,22 @@ def test_approve_from_the_cli_continues_and_removes_the_label(world):
     assert world.job(job)["step"] == "ready-to-merge"
 
 
+def test_one_status_comment_is_edited_at_every_move_and_never_taken_for_the_question(world):
+    job = world.start(until="spec-approval", config_text=SPEC_APPROVAL)
+    heading = f"{MARKER}\n### Factory status: "
+    [status] = [c for c in world.gh["issues"]["1"]["comments"] if c["body"].startswith(heading)]
+    assert status["body"].startswith(heading + "spec-approval\n- [x] intake — ACCEPT\n- [x] spec — DONE\n")
+    assert "- [ ] **spec-approval** ⏳ waiting for a maintainer since " in status["body"]
+    assert world.comments(1)[-1].startswith(f"{MARKER}\n### Factory: approve the spec before it is built")
+    world.answer(job, "approve")
+    world.play(job)
+    assert world.job(job)["step"] == "ready-to-merge"
+    [after] = [c for c in world.gh["issues"]["1"]["comments"] if c["body"].startswith(heading)]
+    assert after["id"] == status["id"] and after["body"].startswith(heading + "ready-to-merge")
+    assert "- [x] spec-approval — APPROVE" in after["body"] and "- [x] approve — APPROVE" in after["body"]
+    assert not world.comments(1)[-1].startswith(heading)  # the reply and the question come after it
+
+
 def test_a_failing_label_does_not_lose_the_move_and_the_question_is_posted_once(world):
     world.configure(SPEC_APPROVAL)
     job = world.create(world.issue())

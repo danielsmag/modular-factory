@@ -172,6 +172,9 @@ with `replies = "tool"` ignores those comments; only the `answer` command
 counts. Merging a job's pull request by hand also counts as approving it.
 Whatever the source, the factory records each reply with a short comment where
 it asked, including the user's words when they came from the `answer` command.
+On GitHub the factory also keeps one status comment on each job's issue, a
+checklist of the pipe's main path that it edits at every move, so the issue shows
+where the job is. It is not a question and needs no reply.
 
 A rejected job is over. To run its issue again, run `mfactory delete <job>`
 and put the factory's label back on the issue (with a Jira board, move its

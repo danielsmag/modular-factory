@@ -32,7 +32,8 @@ def test_happy_path_waits_for_a_person_to_merge(world):
     assert world.calls("pr merge") == []
     assert "feature-1-1.txt" not in subprocess.run(["git", "ls-tree", "--name-only", "main"], cwd=world.origin,
                                                     capture_output=True, text=True).stdout
-    assert world.comments(number)[0].startswith(f"{MARKER}\n### Factory intake: ACCEPT (risk low, surfaces: none)")
+    posted = [c for c in world.comments(number) if "### Factory status" not in c]  # the status comment is edited
+    assert posted[0].startswith(f"{MARKER}\n### Factory intake: ACCEPT (risk low, surfaces: none)")
 
 
 def test_opt_in_auto_merge_merges_and_cleans_up(world):

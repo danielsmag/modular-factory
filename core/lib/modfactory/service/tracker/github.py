@@ -142,6 +142,26 @@ class GitHubTracker(OneTracker):
     def comment(self, key: Key, body: str, factory: bool = True) -> None:
         self.gh.call("issue", "comment", key, "--body-file", "-", input=f"{MARKER}\n{body}" if factory else body)
 
+    def status_comment(self, key: Key, body: str, handle: str | None) -> str | None:
+        """Edit the job's status comment, or post it when there is none yet or it was deleted.
+
+        Best effort, like a label: a `gh` call that fails or times out keeps the old handle and raises nothing,
+        so a move is never lost over the status.
+        """
+        payload: str = json.dumps({"body": f"{MARKER}\n{body}"})
+        try:
+            if handle:
+                res: CompletedProcess[str] = self.gh.call(
+                    "api", f"repos/{{owner}}/{{repo}}/issues/comments/{handle}", "-X", "PATCH", "--input", "-",
+                    input=payload, check=False)
+                if res.returncode == 0:
+                    return handle
+            res = self.gh.call("api", f"repos/{{owner}}/{{repo}}/issues/{key}/comments", "--input", "-",
+                               input=payload, check=False)
+            return str(json.loads(res.stdout)["id"]) if res.returncode == 0 else handle
+        except (Refused, ValueError, KeyError, TypeError):  # `gh` timed out, or its reply was not a comment
+            return handle
+
     def link(self, key: Key, other: str, relation: str) -> None:
         """GitHub has no issue links in the API the factory uses, so the relation is said in a comment."""
         self.comment(key, f"{RELATION_TEXT[relation]} {other}")
