@@ -312,6 +312,8 @@ Optional extras in `pyproject.toml`, never needed by Core: `mlflow` (A6 exporter
 
 ## 10. First tasks
 
+0. Create every Phase A service as a skeleton with no logic:
+   [Phase A skeletons plan](../superpowers/plans/2026-11-30-phase-a-skeletons.md).
 1. Write ADRs for D1 to D7, or record the maintainer's decision on each.
 2. Close the ADR 0007 accepted gaps that block A3: two developers, and atomic job numbers.
 3. A1 contracts and rules, starting with characterization tests.
