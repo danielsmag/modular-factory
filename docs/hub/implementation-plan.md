@@ -196,3 +196,5 @@ V1 API (`/api/v1`): `GET/POST /projects`, `GET /projects/{id}/policy`, `POST /pr
 Do not rewrite the engine, replace the local store or modify unrelated adapters.
 
 **Reference:** Telemetry v1 specification as built is in `docs/telemetry.md`; the rev. 1 Appendix A is superseded by it plus §3.
+
+**See also:** [Components plan](components-plan.md): contracts, python steps, developer handoff, MCP, plugin, evals and the dashboard panel, placed against this roadmap.
